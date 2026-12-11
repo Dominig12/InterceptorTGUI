@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../SdkPackaging.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PackageId>InterceptorTGUI.Sdk.DependencyInjection</PackageId>
+    <Description>Optional IHttpClientFactory registration for InterceptorTGUI SDK consumers.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Interceptor.Sdk/Interceptor.Sdk.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.0" />
+  </ItemGroup>
+</Project>

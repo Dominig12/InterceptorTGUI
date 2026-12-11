@@ -1,0 +1,15 @@
+<Project>
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <Version>0.1.0-preview.1</Version>
+    <Authors>Dominig12</Authors>
+    <PackageProjectUrl>https://github.com/Dominig12/InterceptorTGUI</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/Dominig12/InterceptorTGUI.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>interceptortgui;tgui;byond;ss13;sdk</PackageTags>
+    <PackageReadmeFile>SDK.md</PackageReadmeFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)../docs/SDK.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+</Project>

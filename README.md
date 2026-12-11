@@ -231,3 +231,7 @@ Stop the service before changing the local authorization scope:
 Open an authorized console and select research/techweb, research/servers or research/experimentor in Dashboard Datasets. Use DatasetKeys.Techweb, DatasetKeys.ResearchServers or DatasetKeys.Experimentor in the SDK. No actions are issued to the game. Existing payload limits remain unchanged; exceptionally large visible node lists may exceed the current exporter budget, in which case live validation is needed.
 
 The synthetic fixture replay-research.json is also included in the Windows package. Run the separate replay executable in a terminal with distinct read/ingest keys, using `./InterceptorTGUI.exe --replay ./replay-research.json` (default port 5001). It does not need DreamSeeker. The replay integration test supports `python3 tests/replay-host.test.py --research` and verifies all three research datasets and the Techweb SSE baseline, both on Linux and in the Windows package.
+
+## SDK NuGet distribution
+
+The SDK and its Core dependency can now be packed as NuGet packages. An optional InterceptorTGUI.Sdk.DependencyInjection package provides AddInterceptorClient for IHttpClientFactory consumers. See [SDK installation and usage](docs/SDK.md). Run tools/pack-sdk.ps1 locally or download the InterceptorTGUI-NuGet artifact from a successful Actions run. CI uses a unique prerelease version per run/attempt, checks package manifests and restores and executes an independent consumer using only a PackageReference. No publication to nuget.org or GitHub Packages is configured.

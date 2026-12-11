@@ -85,3 +85,26 @@ jobs:
           path: |
             artifacts/*.zip
             artifacts/*.sha256
+  nuget-package:
+    needs: verify
+    runs-on: ubuntu-latest
+    env:
+      SDK_VERSION: 0.1.0-preview.${{ github.run_id }}.${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Pack SDK and dependencies
+        shell: bash
+        run: |
+          for project in Interceptor.Core Interceptor.Sdk Interceptor.Sdk.DependencyInjection; do
+            dotnet pack "src/$project/$project.csproj" -c Release -o "artifacts/nuget/$SDK_VERSION" "-p:Version=$SDK_VERSION" "-p:PackageVersion=$SDK_VERSION"
+          done
+      - name: Verify independent package consumer
+        run: python3 tests/nuget-package.test.py "artifacts/nuget/$SDK_VERSION" "$SDK_VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: InterceptorTGUI-NuGet
+          path: artifacts/nuget/*/*.nupkg
+          if-no-files-found: error

@@ -1,1 +1,13 @@
-<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup><ItemGroup><ProjectReference Include="../Interceptor.Core/Interceptor.Core.csproj" /></ItemGroup></Project>
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../SdkPackaging.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PackageId>InterceptorTGUI.Sdk</PackageId>
+    <Description>Typed read-only HTTP and SSE client for the local InterceptorTGUI service.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Interceptor.Core/Interceptor.Core.csproj" />
+  </ItemGroup>
+</Project>
