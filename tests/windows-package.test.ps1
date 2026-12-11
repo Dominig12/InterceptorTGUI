@@ -12,6 +12,30 @@ try {
     & (Join-Path $root 'tools/setup.ps1') -AuthorizedInterfaces Gps -Port $port -DisableCache
     $config = Get-Content -Raw (Join-Path $directory 'settings.json') | ConvertFrom-Json
     if ($config.cacheEnabled -or $config.port -ne $port) { throw 'Unexpected setup configuration.' }
+    $settingsFile = Join-Path $directory 'settings.json'
+    $keysFile = Join-Path $directory 'keys.json'
+    $beforeKeys = (Get-FileHash -Algorithm SHA256 $keysFile).Hash
+    # Exercise replacing an existing configuration under the same shell and account.
+    & (Join-Path $root 'tools/setup.ps1') -AuthorizedInterfaces Gps,PowerMonitor -Port $port -DisableCache -ReplaceSettings
+    $config = Get-Content -Raw $settingsFile | ConvertFrom-Json
+    if ($config.cacheEnabled -or $config.port -ne $port -or
+        @($config.authorizedInterfaces).Count -ne 2 -or
+        @($config.enabledInterfaces).Count -ne 2 -or
+        $config.authorizedInterfaces -notcontains 'Gps' -or
+        $config.authorizedInterfaces -notcontains 'PowerMonitor' -or
+        $config.enabledInterfaces -notcontains 'Gps' -or
+        $config.enabledInterfaces -notcontains 'PowerMonitor') { throw 'Replacement did not apply.' }
+    if ((Get-FileHash -Algorithm SHA256 $keysFile).Hash -ne $beforeKeys) { throw 'Replacement changed keys.' }
+    $beforeSettings = (Get-FileHash -Algorithm SHA256 $settingsFile).Hash
+    $rejected = $false
+    try {
+        & (Join-Path $root 'tools/setup.ps1') -AuthorizedInterfaces NonexistentInterface -Port $port -DisableCache -ReplaceSettings
+    } catch { $rejected = $true }
+    if (!$rejected -or (Get-FileHash -Algorithm SHA256 $settingsFile).Hash -ne $beforeSettings) {
+        throw 'Invalid replacement did not preserve existing settings.'
+    }
+    if ((Get-FileHash -Algorithm SHA256 $keysFile).Hash -ne $beforeKeys) { throw 'Invalid replacement changed keys.' }
+    Write-Host 'PASS existing settings replacement and invalid replacement rollback'
     $keys = Get-Content -Raw (Join-Path $directory 'keys.json') | ConvertFrom-Json
     function Unprotect([string]$value) {
         return ([Net.NetworkCredential]::new('',(ConvertTo-SecureString $value))).Password

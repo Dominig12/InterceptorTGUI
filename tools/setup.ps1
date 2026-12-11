@@ -46,7 +46,13 @@ try {
         else { & dotnet run --project $project --no-launch-profile -- --validate-settings $temporary }
         if ($LASTEXITCODE -ne 0) { throw 'Settings validation or project build failed; existing settings were not changed.' }
     } finally { Pop-Location }
-    if (Test-Path $settingsPath) { [IO.File]::Replace($temporary,$settingsPath,$null) }
+    if (Test-Path $settingsPath) {
+        # Windows PowerShell can coerce a null string argument to an empty path.
+        # Use an explicit same-directory backup path; retain it if replacement fails.
+        $backup = $temporary + '.bak'
+        [IO.File]::Replace($temporary,$settingsPath,$backup)
+        Remove-Item -LiteralPath $backup -ErrorAction SilentlyContinue
+    }
     else { [IO.File]::Move($temporary,$settingsPath) }
 } finally { if (Test-Path $temporary) { Remove-Item $temporary } }
 Write-Host "Settings prepared in $directory."

@@ -71,6 +71,11 @@ jobs:
           python tests/replay-host.test.py
           if ($LASTEXITCODE -ne 0) { throw 'Package smoke test failed.' }
           ./tests/windows-package.test.ps1 -Package $dest
+      - name: Verify setup and replacement using Windows PowerShell 5.1
+        shell: powershell
+        run: |
+          $dest = Join-Path $env:RUNNER_TEMP 'interceptor-extracted'
+          ./tests/windows-package.test.ps1 -Package $dest
       - uses: actions/upload-artifact@v4
         with:
           name: InterceptorTGUI-win-x64
