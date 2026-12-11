@@ -8,7 +8,7 @@ namespace Interceptor.Host;
 
 public sealed class CacheInjector(
     IConfiguration configuration, CacheCapturePolicy policy,
-    ILogger<CacheInjector> logger, IHostApplicationLifetime lifetime) : BackgroundService
+    ILogger<CacheInjector> logger, IHostApplicationLifetime lifetime, CaptureDiagnostics diagnostics) : BackgroundService
 {
     private readonly Dictionary<string, (long Length, DateTime WriteTime)> checkedFiles =
         new(StringComparer.OrdinalIgnoreCase);
@@ -20,11 +20,13 @@ public sealed class CacheInjector(
     {
         if (!policy.Enabled || policy.Fields.Count == 0)
         {
+            diagnostics.SetMode(!policy.Enabled ? "disabled" : "no_interfaces");
             logger.LogInformation("Cache injector inactive: enable it and configure allowed interface fields.");
             return;
         }
         if (!OperatingSystem.IsWindows())
         {
+            diagnostics.SetMode("unsupported_platform");
             logger.LogInformation("DreamSeeker cache discovery is supported on Windows; use replay on this host.");
             return;
         }
@@ -34,12 +36,24 @@ public sealed class CacheInjector(
         try
         {
             await started.Task.WaitAsync(stoppingToken);
+            diagnostics.SetMode("scanning");
             using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
-            do { Scan(); } while (await timer.WaitForNextTickAsync(stoppingToken));
+            do
+            {
+                var start = Stopwatch.GetTimestamp();
+                try { diagnostics.RecordScan(Scan()); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+                {
+                    diagnostics.RecordScan(new(0, 0, 0, 0, 0, 0, 1, 0,
+                        Stopwatch.GetElapsedTime(start).TotalMilliseconds));
+                    logger.LogWarning("Cache discovery failed ({Type})", ex.GetType().Name);
+                }
+            } while (await timer.WaitForNextTickAsync(stoppingToken));
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { }
         finally
         {
+            diagnostics.SetMode("stopped");
             foreach (var path in patchedFiles)
             {
                 try { Restore(path); }
@@ -49,8 +63,10 @@ public sealed class CacheInjector(
         }
     }
 
-    private void Scan()
+    private CacheScanSummary Scan()
     {
+        var started = Stopwatch.GetTimestamp();
+        int processes = 0, directories = 0, candidates = 0, compatible = 0, unsupported = 0, skipped = 0, errors = 0, modified = 0;
         var config = configuration.GetSection("Interceptor:Cache");
         var root = config["Root"];
         if (string.IsNullOrWhiteSpace(root))
@@ -64,10 +80,12 @@ public sealed class CacheInjector(
                 try
                 {
                     if (process.HasExited) continue;
+                    processes++;
                     var session = policy.InstanceId + "-" + process.Id + "-" + process.StartTime.ToUniversalTime().Ticks;
                     var folder = Path.Combine(root, "tmp" + process.Id);
                     if (!Directory.Exists(folder)) continue;
-                    if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0) continue;
+                    if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0) { skipped++; continue; }
+                    directories++;
                     var settings = JsonSerializer.Serialize(new
                     {
                         endpoint = $"http://127.0.0.1:{port}/api/v1/capture",
@@ -77,35 +95,51 @@ public sealed class CacheInjector(
                     foreach (var path in Directory.EnumerateFiles(folder, "tgui-window-*.html", SearchOption.TopDirectoryOnly))
                     {
                         live.Add(path);
-                        try { Patch(path, script); }
+                        candidates++;
+                        try
+                        {
+                            switch (Patch(path, script))
+                            {
+                                case FileOutcome.Modified: compatible++; modified++; break;
+                                case FileOutcome.Compatible: compatible++; break;
+                                case FileOutcome.Unsupported: unsupported++; break;
+                                default: skipped++; break;
+                            }
+                        }
                         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-                        { logger.LogDebug("Cache file busy: {File}", Path.GetFileName(path)); }
+                        { errors++; logger.LogDebug("Cache file busy: {File}", Path.GetFileName(path)); }
                     }
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
-                { logger.LogDebug("DreamSeeker cache scan skipped: {Reason}", ex.GetType().Name); }
+                { errors++; logger.LogDebug("DreamSeeker cache scan skipped: {Reason}", ex.GetType().Name); }
             }
         }
         foreach (var path in checkedFiles.Keys.Where(p => !live.Contains(p)).ToArray()) checkedFiles.Remove(path);
         unsupportedFiles.RemoveWhere(p => !live.Contains(p));
         patchedFiles.RemoveWhere(p => !File.Exists(p));
+        return new(processes, directories, candidates, compatible, unsupported, skipped, errors, modified,
+            Stopwatch.GetElapsedTime(started).TotalMilliseconds);
     }
 
-    private void Patch(string path, string script)
+    private enum FileOutcome { Compatible, Modified, Unsupported, Skipped }
+
+    private FileOutcome Patch(string path, string script)
     {
         var info = new FileInfo(path);
-        if ((info.Attributes & FileAttributes.ReparsePoint) != 0 || info.Length > 4 * 1024 * 1024) return;
+        if ((info.Attributes & FileAttributes.ReparsePoint) != 0 || info.Length > 4 * 1024 * 1024) return FileOutcome.Skipped;
         var signature = (info.Length, info.LastWriteTimeUtc);
-        if (checkedFiles.TryGetValue(path, out var previous) && previous == signature) return;
+        if (checkedFiles.TryGetValue(path, out var previous) && previous == signature) return unsupportedFiles.Contains(path) ? FileOutcome.Unsupported : FileOutcome.Compatible;
         var content = File.ReadAllText(path);
         if (!CachePatch.TryPatch(content, script, out var patched, out var profile))
         {
             checkedFiles[path] = signature;
             if (unsupportedFiles.Add(path))
                 logger.LogWarning("Unsupported TGUI cache template: {File}", Path.GetFileName(path));
-            return;
+            return FileOutcome.Unsupported;
         }
-        if (patched != content)
+        unsupportedFiles.Remove(path);
+        var changed = patched != content;
+        if (changed)
         {
             ReplaceIfUnchanged(path, content, patched);
             logger.LogInformation("Patched TGUI cache {File} ({Profile})", Path.GetFileName(path), profile);
@@ -113,6 +147,7 @@ public sealed class CacheInjector(
         patchedFiles.Add(path);
         info.Refresh();
         checkedFiles[path] = (info.Length, info.LastWriteTimeUtc);
+        return changed ? FileOutcome.Modified : FileOutcome.Compatible;
     }
 
     private static void Restore(string path)

@@ -29,10 +29,30 @@ builder.Services.AddSingleton<Ingestion>();
 builder.Services.AddHostedService<Ingestion>(sp => sp.GetRequiredService<Ingestion>());
 var capturePolicy = new CacheCapturePolicy(options.GetSection("Cache"), allowed, registry);
 builder.Services.AddSingleton(capturePolicy);
+var captureDiagnostics = new CaptureDiagnostics();
+builder.Services.AddSingleton(captureDiagnostics);
 builder.Services.AddHostedService<CacheInjector>();
 builder.Services.AddHostedService<CaptureExpiry>();
 builder.Services.AddSignalR(o => { o.MaximumReceiveMessageSize = 16384; o.EnableDetailedErrors = false; });
 var app = builder.Build();
+
+// Record only aggregate HTTP outcomes, including authorization failures and preflight requests.
+app.Use(async (context, next) =>
+{
+    if (!string.Equals(context.Request.Path.Value, "/api/v1/capture", StringComparison.OrdinalIgnoreCase))
+    { await next(); return; }
+    var status = 500;
+    try
+    {
+        await next();
+        status = context.Response.StatusCode;
+    }
+    finally
+    {
+        captureDiagnostics.RecordHttp(HttpMethods.IsPost(context.Request.Method),
+            HttpMethods.IsOptions(context.Request.Method), status);
+    }
+});
 
 // Loopback is necessary but insufficient: separate explicit credentials for writers/readers.
 // Reject browser cross-origin access; no permissive CORS.
@@ -116,8 +136,9 @@ api.MapPost("/capture", async (SourceEvent value, CacheCapturePolicy policy, Ing
     return Results.Json(result, statusCode: code);
 });
 api.MapGet("/health", () => Results.Ok(new { status = "running", protocolVersion = 1 }));
-api.MapGet("/diagnostics", (StateStore store, Ingestion ingress) =>
-    Results.Ok(new { state = store.Diagnostics(), ingestion = ingress.Diagnostics() }));
+api.MapGet("/diagnostics", (StateStore store, Ingestion ingress, CaptureDiagnostics capture) =>
+    Results.Ok(new { state = store.Diagnostics(), ingestion = ingress.Diagnostics(), capture = capture.Read() }));
+api.MapGet("/source-health", (CaptureDiagnostics capture) => Results.Ok(capture.Read()));
 api.MapGet("/state-feed", async (HttpContext context, StateStore store) =>
 {
     context.Response.ContentType = "text/event-stream";

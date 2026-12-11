@@ -22,6 +22,7 @@
 <nav class="nav" aria-label="Dashboard views">
   <button data-view="inspector" aria-pressed="true">Inspector</button>
   <button data-view="catalog" aria-pressed="false">Catalog</button>
+  <button data-view="sources" aria-pressed="false">Source health</button>
   <button data-view="diagnostics" aria-pressed="false">Diagnostics</button>
 </nav>
 <main>
@@ -50,6 +51,13 @@
   </article>
 </section>
 <section id="catalog" class="panel" hidden><div class="detail-head"><div><h2>Interface catalog</h2><p class="muted">Supported schema definitions and effective capture fields.</p></div><button id="catalog-refresh">Refresh</button></div><label class="sr-only" for="catalog-search">Search catalog</label><input id="catalog-search" type="search" placeholder="Filter catalog"><div id="catalog-list" class="catalog-list"></div></section>
+<section id="sources" class="panel" hidden>
+  <div class="detail-head"><div><h2>DreamSeeker source health</h2><p class="muted">Discovery and HTTP receipt are independent. Refreshes every 3 seconds.</p></div><button id="sources-refresh">Refresh</button></div>
+  <div id="source-summary" class="source-grid"></div>
+  <div id="source-metrics" class="metrics"></div>
+  <h2>HTTP outcomes</h2><div id="source-http" class="source-http"></div>
+  <p class="muted">A compatible cache file does not confirm that its page has executed. No requests may also mean no authorized interface is open.</p>
+</section>
 <section id="diagnostics" class="panel" hidden><div class="detail-head"><div><h2>Service diagnostics</h2><p class="muted">Live state and ingestion statistics · refresh every 3 seconds when visible.</p></div><button id="diagnostics-refresh">Refresh</button></div><div id="metrics" class="metrics"></div><pre id="diagnostics-json" class="json-raw"></pre></section>
 </main>
 <footer>Read-only dashboard · authorized exported data only · no persistent history</footer>

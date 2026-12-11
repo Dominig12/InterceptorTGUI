@@ -17,7 +17,7 @@
   function stop(){
     ++runId;controller?.abort();controller=null;key='';$('key').value='';model.clear();
     selected=null;revisionChoice='live';catalog=[];treeOpen.clear();knownGroups.clear();treeSignature='';
-    $('metrics').replaceChildren();$('diagnostics-json').textContent='';$('catalog-list').replaceChildren();
+    $('metrics').replaceChildren();$('diagnostics-json').textContent='';$('catalog-list').replaceChildren();clearSourceHealth();
     setControls(false);status('Disconnected','');error('');schedule();
   }
   function sleep(ms,signal){
@@ -58,7 +58,7 @@
       }catch(e){
         if(my!==runId||signal.aborted)return;
         model.clear();selected=null;revisionChoice='live';catalog=[];
-        $('metrics').replaceChildren();$('diagnostics-json').textContent='';$('catalog-list').replaceChildren();
+        $('metrics').replaceChildren();$('diagnostics-json').textContent='';$('catalog-list').replaceChildren();clearSourceHealth();
         status('Reconnecting','error');error(e.message+' — reconnecting automatically.');schedule();
         await sleep(delay,signal);delay=Math.min(8000,delay*2);
       }
@@ -145,6 +145,54 @@
     }
     if(!list.children.length)list.append(make('p','No matching catalog entries.','empty'));
   }
+  const sourceMessages={
+    starting:'Service is starting.',
+    disabled:'The cache source is disabled in configuration.',
+    no_interfaces:'No authorized interface has an effective field policy.',
+    unsupported_platform:'Automatic cache discovery is available on Windows only.',
+    stopped:'The scanner has stopped.',
+    awaiting_scan:'Waiting for the first scan.',
+    scan_stale:'No completed scan in the last 10 seconds.',
+    scan_degraded:'The latest scan reported filesystem or process errors.',
+    waiting_for_client:'No running DreamSeeker process was discovered.',
+    waiting_for_cache:'No compatible cache directory was found.',
+    waiting_for_windows:'No matching TGUI HTML files were found.',
+    compatible_windows:'At least one compatible file was identified.',
+    unsupported_templates:'Matching files were found but their templates were not recognized.',
+    skipped_windows:'Files were skipped by scanner checks.',
+    awaiting_post:'No capture POST has reached the HTTP endpoint.',
+    preflight_only:'Preflight traffic was observed, but no POST has arrived.',
+    receiving:'The latest POST returned success.',
+    rejected:'The latest POST returned a non-success status.',
+    stale:'No POST has been received in the last 60 seconds.'
+  };
+  function clearSourceHealth(){
+    for(const id of ['source-summary','source-metrics','source-http'])$(id).replaceChildren();
+  }
+  function statusCard(label,state){
+    const e=make('article',undefined,'catalog-item'),h=make('header');
+    const badge=make('span',state.replaceAll('_',' '),'pill');
+    badge.dataset.state=['compatible_windows','receiving'].includes(state)?'active':
+      ['scan_stale','scan_degraded','rejected','stale','unsupported_templates'].includes(state)?'error':'';
+    h.append(make('strong',label),badge);e.append(h,make('p',sourceMessages[state]||state,'muted'));return e;
+  }
+  function renderSourceHealth(c){
+    $('source-summary').replaceChildren(statusCard('Cache discovery',c.discoveryStatus),statusCard('HTTP traffic',c.trafficStatus));
+    const s=c.lastScan;
+    const time=v=>v?new Date(v).toLocaleTimeString():'—';
+    $('source-metrics').replaceChildren(metric('Processes',s?.processes),metric('Cache directories',s?.cacheDirectories),
+      metric('Candidate files',s?.candidateFiles),metric('Compatible files',s?.compatibleFiles),
+      metric('Unsupported files',s?.unsupportedFiles),metric('Skipped files',s?.skippedFiles),
+      metric('Latest scan errors',s?.errors),metric('Total file modifications',c.modifiedFiles),
+      metric('Total scans',c.scans),metric('Latest scan',time(c.lastScanAt)),
+      metric('Scan duration',s?s.durationMs.toFixed(2)+' ms':'—'),
+      metric('POST requests',c.posts),metric('Preflights',c.preflights),metric('Successful POSTs',c.accepted),
+      metric('Rejected POSTs',c.rejected),metric('Last POST status',c.lastPostStatus),
+      metric('Last POST',time(c.lastPostAt)),metric('Last success',time(c.lastAcceptedAt)));
+    const list=$('source-http');list.replaceChildren();
+    for(const [name,count] of Object.entries(c.httpOutcomes).sort(([a],[b])=>a.localeCompare(b)))list.append(metric(name,count));
+    if(!list.children.length)list.append(make('p','No HTTP outcomes recorded.','empty'));
+  }
   let refreshPending=false;
   async function refreshView(){
     if(!controller||!model.ready||refreshPending||view==='inspector')return;
@@ -153,6 +201,9 @@
       if(which==='catalog'){
         const data=await get('/api/v1/catalog',signal);
         if(my===runId&&model.ready){catalog=data;renderCatalog();}
+      }else if(which==='sources'){
+        const data=await get('/api/v1/source-health',signal);
+        if(my===runId&&model.ready)renderSourceHealth(data);
       }else{
         const d=await get('/api/v1/diagnostics',signal);
         if(my===runId&&model.ready){
@@ -176,12 +227,12 @@
   document.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>{
     view=button.dataset.view;
     document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
-    for(const name of ['inspector','catalog','diagnostics'])$(name).hidden=name!==view;
+    for(const name of ['inspector','catalog','sources','diagnostics'])$(name).hidden=name!==view;
     schedule();refreshView();
   }));
   $('catalog-search').addEventListener('input',renderCatalog);
-  $('catalog-refresh').addEventListener('click',refreshView);$('diagnostics-refresh').addEventListener('click',refreshView);
-  setInterval(()=>{if(view==='diagnostics')refreshView();},3000);
+  $('catalog-refresh').addEventListener('click',refreshView);$('sources-refresh').addEventListener('click',refreshView);$('diagnostics-refresh').addEventListener('click',refreshView);
+  setInterval(()=>{if(view==='diagnostics'||view==='sources')refreshView();},3000);
   window.addEventListener('pagehide',stop);
   render();
 })();

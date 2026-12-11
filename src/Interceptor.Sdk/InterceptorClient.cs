@@ -28,6 +28,15 @@ public sealed class InterceptorClient
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<InterfaceSnapshot[]>(cancellationToken: ct) ?? [];
     }
+    public async Task<CaptureHealth> GetSourceHealthAsync(CancellationToken ct = default)
+    {
+        using var request = Request("/api/v1/source-health");
+        using var response = await http.SendAsync(request, ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<CaptureHealth>(cancellationToken: ct)
+            ?? throw new JsonException("Missing source health response");
+    }
+
     public async Task<InterfaceCatalogEntry[]> GetCatalogAsync(CancellationToken ct = default)
     {
         using var request = Request("/api/v1/catalog");

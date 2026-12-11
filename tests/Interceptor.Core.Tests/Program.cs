@@ -71,5 +71,34 @@ try
     throw new Exception("Duplicate alias accepted");
 }
 catch (ArgumentException) { }
+var healthClock = new CaptureTestClock();
+var captureHealth = new CaptureDiagnostics(healthClock);
+captureHealth.SetMode("no_interfaces");
+Check(captureHealth.Read().DiscoveryStatus == "no_interfaces","capture disabled by empty configuration");
+captureHealth.SetMode("scanning");
+Check(captureHealth.Read().DiscoveryStatus == "awaiting_scan","initial scan pending");
+captureHealth.RecordScan(new(0,0,0,0,0,0,0,0,0.2));
+Check(captureHealth.Read().DiscoveryStatus == "waiting_for_client","no client");
+captureHealth.RecordScan(new(1,1,1,0,1,0,0,0,0.4));
+Check(captureHealth.Read().DiscoveryStatus == "unsupported_templates","unsupported file");
+captureHealth.RecordScan(new(1,1,1,1,0,0,0,1,0.4));
+Check(captureHealth.Read().DiscoveryStatus == "compatible_windows" &&
+    captureHealth.Read().TrafficStatus == "awaiting_post","file compatibility independent from traffic");
+captureHealth.RecordHttp(false,true,204);
+Check(captureHealth.Read().TrafficStatus == "preflight_only","preflight is not receipt");
+captureHealth.RecordHttp(true,false,401);
+Check(captureHealth.Read().TrafficStatus == "rejected","HTTP rejection");
+captureHealth.RecordHttp(true,false,200);
+var health = captureHealth.Read();
+Check(health.TrafficStatus == "receiving" && health.Posts == 2 && health.Accepted == 1 &&
+    health.Rejected == 1 && health.Preflights == 1 && health.ModifiedFiles == 1,"capture counters");
+healthClock.Advance(TimeSpan.FromSeconds(61));
+Check(captureHealth.Read().TrafficStatus == "stale" && captureHealth.Read().DiscoveryStatus == "scan_stale","independent freshness");
 Console.WriteLine("All contract checks passed.");
 
+sealed class CaptureTestClock : TimeProvider
+{
+    private DateTimeOffset now = DateTimeOffset.UnixEpoch;
+    public override DateTimeOffset GetUtcNow() => now;
+    public void Advance(TimeSpan duration) => now += duration;
+}

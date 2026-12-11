@@ -87,3 +87,9 @@ Open http://127.0.0.1:5000/ and enter the read key. Inspector consumes the authe
 History is bounded and browser-local: 12 revisions per stream, up to 256 retained revisions (subject to keeping the current revision), up to 32 closed streams retained. Disconnect or a new baseline clears the prior view. No credentials or payloads are persisted in localStorage or sent to external endpoints. Dashboard files are embedded in the host, with no npm install, CDN or separate server required. It does not configure capture permissions or modify game state.
 
 Run dashboard logic tests with `node --test tests/dashboard.test.cjs`; check browser script syntax with `node --check Host/Dashboard/app.js`.
+
+## Source health diagnostics
+
+The Dashboard's Source health view separates scanner discovery from HTTP receipt. The scanner reports current process, directory, compatible/unsupported/skipped file counts, scan errors and duration. HTTP diagnostics count POST and OPTIONS outcomes independently; a successful preflight or compatible file does not prove that the loaded game page is exporting data. A successful POST includes an idempotent duplicate accepted by the API, not necessarily a new revision. Traffic becomes stale after 60 seconds without a POST; scan freshness is tracked separately (10 seconds).
+
+`GET /api/v1/source-health` and `InterceptorClient.GetSourceHealthAsync()` return typed diagnostics, also available under capture in `GET /api/v1/diagnostics`. Counters are process-local; they contain no payloads, credentials, origins or filenames. No change to capture permissions or the exporter script.
