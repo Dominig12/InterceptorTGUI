@@ -31,6 +31,7 @@ jobs:
       - run: dotnet build tools/Interceptor.Recorder/Interceptor.Recorder.csproj -c Release
       - run: dotnet bin/Release/net10.0/InterceptorTGUI.dll --validate-recording fixtures/replay-gps.json
       - run: python3 tests/replay-host.test.py
+      - run: python3 tests/replay-host.test.py --research
       - run: dotnet build examples/Interceptor.Consumer/Interceptor.Consumer.csproj -c Release
       - run: dotnet run --project tests/Interceptor.LoadTests -c Release -- 20000 | tee load-results.txt
         shell: bash
@@ -70,6 +71,8 @@ jobs:
           $env:INTERCEPTOR_TEST_EXE = Join-Path $dest 'InterceptorTGUI.exe'
           python tests/replay-host.test.py
           if ($LASTEXITCODE -ne 0) { throw 'Package smoke test failed.' }
+          python tests/replay-host.test.py --research
+          if ($LASTEXITCODE -ne 0) { throw 'Research package smoke test failed.' }
           ./tests/windows-package.test.ps1 -Package $dest
       - name: Verify setup and replacement using Windows PowerShell 5.1
         shell: powershell

@@ -1,0 +1,126 @@
+{
+  "formatVersion": 1,
+  "interfaces": [
+    "Techweb",
+    "RDServerControl",
+    "Experimentor"
+  ],
+  "durationMs": 1000,
+  "events": [
+    {
+      "offsetMs": 0,
+      "streamId": "w1",
+      "interfaceName": "Techweb",
+      "eventType": "reset",
+      "data": {
+        "locked": 0,
+        "researchable": 1,
+        "sec_protocols": 1,
+        "web_org": "Demo Research",
+        "points": {
+          "General Research": 1000,
+          "Nanite Research": 0
+        },
+        "points_last_tick": {
+          "General Research": 40
+        },
+        "nodes": [
+          {
+            "id": "demo_research",
+            "tier": 1,
+            "can_unlock": 1,
+            "costs": {
+              "General Research": 500
+            }
+          },
+          {
+            "id": "demo_basic",
+            "tier": 0,
+            "can_unlock": 0,
+            "costs": []
+          }
+        ]
+      }
+    },
+    {
+      "offsetMs": 0,
+      "streamId": "w2",
+      "interfaceName": "RDServerControl",
+      "eventType": "reset",
+      "data": {
+        "total_servers": 1,
+        "online_servers": 1,
+        "network_count": 1,
+        "total_income": 12.5,
+        "emagged": 0,
+        "servers": [
+          {
+            "id": "DEMO",
+            "network": "Demo Research",
+            "connected": 1,
+            "location": "(1, 2, 1)",
+            "income": 12.5,
+            "temperature": 22,
+            "temp_high": 40,
+            "temp_critical": 60,
+            "status": "online"
+          }
+        ]
+      }
+    },
+    {
+      "offsetMs": 0,
+      "streamId": "w3",
+      "interfaceName": "Experimentor",
+      "eventType": "reset",
+      "data": {
+        "linked_console": 1,
+        "loaded_item": "Demo specimen",
+        "is_relic": 0,
+        "recently_experimented": 0,
+        "boost_data": [
+          {
+            "name": "Demo research",
+            "points": 100,
+            "status": "available"
+          }
+        ]
+      }
+    },
+    {
+      "offsetMs": 500,
+      "streamId": "w1",
+      "interfaceName": "Techweb",
+      "eventType": "update",
+      "data": {
+        "locked": 0,
+        "researchable": 1,
+        "sec_protocols": 1,
+        "web_org": "Demo Research",
+        "points": {
+          "General Research": 1040,
+          "Nanite Research": 0
+        },
+        "points_last_tick": {
+          "General Research": 40
+        },
+        "nodes": [
+          {
+            "id": "demo_research",
+            "tier": 1,
+            "can_unlock": 1,
+            "costs": {
+              "General Research": 500
+            }
+          },
+          {
+            "id": "demo_basic",
+            "tier": 0,
+            "can_unlock": 0,
+            "costs": []
+          }
+        ]
+      }
+    }
+  ]
+}

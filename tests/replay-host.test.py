@@ -5,6 +5,7 @@ from pathlib import Path
 import secrets
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.error
@@ -12,7 +13,8 @@ import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
 DLL = ROOT / "bin" / "Release" / "net10.0" / "InterceptorTGUI.dll"
-FIXTURE = ROOT / "fixtures" / "replay-gps.json"
+RESEARCH = "--research" in sys.argv
+FIXTURE = ROOT / "fixtures" / ("replay-research.json" if RESEARCH else "replay-gps.json")
 PUBLISHED = os.environ.get("INTERCEPTOR_TEST_EXE")
 
 def validate_schema_refs(document):
@@ -117,25 +119,54 @@ def run():
                 assert status["state"] != "failed", status
                 assert time.monotonic() < deadline, "Replay did not complete"
                 time.sleep(0.1)
-            assert status["applied"] == status["total"] == 2, status
-            records = get("/api/v1/datasets/navigation/gps")
-            assert len(records) == 1, records
-            record = records[0]
-            assert record["identity"]["sourceId"] == "session-replay"
-            assert record["identity"]["streamId"] == "w1"
-            assert record["generation"] == 1
-            assert record["value"]["position"] == {"x": 2, "y": 2, "z": 1}
-            with request("/api/v1/datasets/navigation/gps/feed") as response:
-                assert response.headers["Content-Type"].startswith("text/event-stream")
-                frames = []
-                while len(frames) < 3:
-                    line = response.readline()
-                    assert line, "SSE ended before baseline"
-                    if line.startswith(b"data: "):
-                        frames.append(json.loads(line[6:]))
-                assert [frame["kind"] for frame in frames] == ["reset", "snapshot", "ready"]
-                assert frames[1]["dataset"]["value"]["position"]["x"] == 2
-            print("PASS replay-only host: isolation, auth, progress, normalized REST and SSE baseline")
+            if RESEARCH:
+                assert status["applied"] == status["total"] == 4, status
+                tech = get("/api/v1/datasets/research/techweb")
+                assert len(tech) == 1
+                value = tech[0]["value"]
+                assert value["organization"] == "Demo Research"
+                assert value["locked"] is False
+                assert {p["type"]: p["points"] for p in value["points"]} == {"General Research": 1040, "Nanite Research": 0}
+                assert value["nodes"][0]["id"] == "demo_research"
+                assert value["nodes"][0]["canAffordCost"] is True
+                servers = get("/api/v1/datasets/research/servers")
+                assert len(servers) == 1
+                assert servers[0]["value"]["servers"][0]["temperatureCelsius"] == 22
+                assert servers[0]["value"]["totalIncomePointsPerTick"] == 12.5
+                experimentor = get("/api/v1/datasets/research/experimentor")
+                assert len(experimentor) == 1
+                assert experimentor[0]["value"]["loadedItem"] == "Demo specimen"
+                assert experimentor[0]["value"]["boosts"][0]["points"] == 100
+                with request("/api/v1/datasets/research/techweb/feed") as response:
+                    frames = []
+                    while len(frames) < 3:
+                        line = response.readline()
+                        assert line, "SSE ended before baseline"
+                        if line.startswith(b"data: "):
+                            frames.append(json.loads(line[6:]))
+                    assert [frame["kind"] for frame in frames] == ["reset", "snapshot", "ready"]
+                    assert frames[1]["dataset"]["value"] == value
+                print("PASS research replay: Techweb, RDServerControl and Experimentor REST/SSE")
+            else:
+                assert status["applied"] == status["total"] == 2, status
+                records = get("/api/v1/datasets/navigation/gps")
+                assert len(records) == 1, records
+                record = records[0]
+                assert record["identity"]["sourceId"] == "session-replay"
+                assert record["identity"]["streamId"] == "w1"
+                assert record["generation"] == 1
+                assert record["value"]["position"] == {"x": 2, "y": 2, "z": 1}
+                with request("/api/v1/datasets/navigation/gps/feed") as response:
+                    assert response.headers["Content-Type"].startswith("text/event-stream")
+                    frames = []
+                    while len(frames) < 3:
+                        line = response.readline()
+                        assert line, "SSE ended before baseline"
+                        if line.startswith(b"data: "):
+                            frames.append(json.loads(line[6:]))
+                    assert [frame["kind"] for frame in frames] == ["reset", "snapshot", "ready"]
+                    assert frames[1]["dataset"]["value"]["position"]["x"] == 2
+                print("PASS replay-only host: isolation, auth, progress, normalized REST and SSE baseline")
         except Exception:
             log.seek(0)
             print(log.read().decode("utf-8", errors="replace"))
