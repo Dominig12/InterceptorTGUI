@@ -1,0 +1,1308 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "InterceptorTGUI normalized Dataset API",
+    "version": "1.0.0",
+    "description": "Read-only datasets derived from explicitly authorized interface snapshots. This document covers normalized dataset endpoints, not the legacy or administration API."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "security": [
+    {
+      "ReadKey": []
+    }
+  ],
+  "paths": {
+    "/api/v1/datasets": {
+      "get": {
+        "operationId": "listDatasetDefinitions",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DatasetDefinition"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Read key required"
+          }
+        }
+      }
+    },
+    "/api/v1/datasets/{module}/{name}": {
+      "get": {
+        "operationId": "getDataset",
+        "parameters": [
+          {
+            "name": "module",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DatasetRecord"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Read key required"
+          },
+          "404": {
+            "description": "Unknown dataset"
+          }
+        }
+      }
+    },
+    "/api/v1/datasets/{module}/{name}/feed": {
+      "get": {
+        "operationId": "subscribeDataset",
+        "parameters": [
+          {
+            "name": "module",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "description": "SSE data lines contain DatasetFeedFrame JSON. Reset, snapshot*, ready, then upsert/remove. Revisions are global and may have gaps. Reconnect for a fresh baseline.",
+        "responses": {
+          "200": {
+            "description": "Server-sent events",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Read key required"
+          },
+          "404": {
+            "description": "Unknown dataset"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "ReadKey": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Coordinates": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          },
+          "z": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "z"
+        ]
+      },
+      "GpsSignal": {
+        "type": "object",
+        "properties": {
+          "tag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Coordinates"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "directionDegrees": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "tag",
+          "position",
+          "directionDegrees"
+        ]
+      },
+      "GpsReading": {
+        "type": "object",
+        "properties": {
+          "tag": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "position": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Coordinates"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "powered": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "globalRange": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "autoUpdate": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "signals": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/GpsSignal"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "tag",
+          "area",
+          "position",
+          "powered",
+          "globalRange",
+          "autoUpdate",
+          "signals"
+        ]
+      },
+      "GasReading": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "percentage": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "percentage"
+        ]
+      },
+      "AtmosphereReading": {
+        "type": "object",
+        "properties": {
+          "temperatureCelsius": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pressureKpa": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gases": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/GasReading"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "temperatureCelsius",
+          "pressureKpa",
+          "gases"
+        ]
+      },
+      "AtmosAlert": {
+        "type": "object",
+        "properties": {
+          "zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cause": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "causeGas": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "clock": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "age": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "zone",
+          "cause",
+          "causeGas",
+          "source",
+          "clock",
+          "age"
+        ]
+      },
+      "AtmosAlerts": {
+        "type": "object",
+        "properties": {
+          "priority": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AtmosAlert"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "minor": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/AtmosAlert"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "priority",
+          "minor"
+        ]
+      },
+      "PowerArea": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "chargePercent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "charging": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "loadDisplay": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "loadWatts": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "equipmentStatus": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lightingStatus": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "environmentStatus": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "chargePercent",
+          "charging",
+          "loadDisplay",
+          "loadWatts",
+          "equipmentStatus",
+          "lightingStatus",
+          "environmentStatus"
+        ]
+      },
+      "PowerReading": {
+        "type": "object",
+        "properties": {
+          "supplyWatts": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "demandWatts": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "supplyHistoryWatts": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "demandHistoryWatts": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "areas": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/PowerArea"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "supplyWatts",
+          "demandWatts",
+          "supplyHistoryWatts",
+          "demandHistoryWatts",
+          "areas"
+        ]
+      },
+      "SupermatterSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "area": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "integrityPercent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "area",
+          "integrityPercent"
+        ]
+      },
+      "SupermatterGas": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "amount"
+        ]
+      },
+      "SupermatterReading": {
+        "type": "object",
+        "properties": {
+          "detailActive": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "singleCrystal": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "selected": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SupermatterSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "energyMevPerCm3": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "temperatureKelvin": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gases": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SupermatterGas"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "crystals": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SupermatterSummary"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "detailActive",
+          "singleCrystal",
+          "selected",
+          "energyMevPerCm3",
+          "temperatureKelvin",
+          "gases",
+          "crystals"
+        ]
+      },
+      "CrewMember": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rank": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "head": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "rank",
+          "head"
+        ]
+      },
+      "CrewDepartment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "openPositions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "members": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CrewMember"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "openPositions",
+          "members"
+        ]
+      },
+      "CrewManifest": {
+        "type": "object",
+        "properties": {
+          "departments": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/CrewDepartment"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "departments"
+        ]
+      },
+      "StreamIdentity": {
+        "type": "object",
+        "properties": {
+          "sourceId": {
+            "type": "string"
+          },
+          "sessionId": {
+            "type": "string"
+          },
+          "streamId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sourceId",
+          "sessionId",
+          "streamId"
+        ]
+      },
+      "DatasetDefinition": {
+        "type": "object",
+        "properties": {
+          "module": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "schemaVersion": {
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "interfaces": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "module",
+          "name",
+          "schemaVersion",
+          "model",
+          "interfaces"
+        ]
+      },
+      "GpsReadingRecord": {
+        "type": "object",
+        "properties": {
+          "module": {
+            "const": "navigation"
+          },
+          "name": {
+            "const": "gps"
+          },
+          "schemaVersion": {
+            "const": 1
+          },
+          "identity": {
+            "$ref": "#/components/schemas/StreamIdentity"
+          },
+          "generation": {
+            "type": "integer"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "dataUpdatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "value": {
+            "$ref": "#/components/schemas/GpsReading"
+          }
+        },
+        "required": [
+          "module",
+          "name",
+          "schemaVersion",
+          "identity",
+          "generation",
+          "revision",
+          "dataUpdatedAt",
+          "value"
+        ]
+      },
+      "CrewManifestRecord": {
+        "type": "object",
+        "properties": {
+          "module": {
+            "const": "personnel"
+          },
+          "name": {
+            "const": "manifest"
+          },
+          "schemaVersion": {
+            "const": 1
+          },
+          "identity": {
+            "$ref": "#/components/schemas/StreamIdentity"
+          },
+          "generation": {
+            "type": "integer"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "dataUpdatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "value": {
+            "$ref": "#/components/schemas/CrewManifest"
+          }
+        },
+        "required": [
+          "module",
+          "name",
+          "schemaVersion",
+          "identity",
+          "generation",
+          "revision",
+          "dataUpdatedAt",
+          "value"
+        ]
+      },
+      "PowerReadingRecord": {
+        "type": "object",
+        "properties": {
+          "module": {
+            "const": "engineering"
+          },
+          "name": {
+            "const": "power"
+          },
+          "schemaVersion": {
+            "const": 1
+          },
+          "identity": {
+            "$ref": "#/components/schemas/StreamIdentity"
+          },
+          "generation": {
+            "type": "integer"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "dataUpdatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "value": {
+            "$ref": "#/components/schemas/PowerReading"
+          }
+        },
+        "required": [
+          "module",
+          "name",
+          "schemaVersion",
+          "identity",
+          "generation",
+          "revision",
+          "dataUpdatedAt",
+          "value"
+        ]
+      },
+      "SupermatterReadingRecord": {
+        "type": "object",
+        "properties": {
+          "module": {
+            "const": "engineering"
+          },
+          "name": {
+            "const": "supermatter"
+          },
+          "schemaVersion": {
+            "const": 1
+          },
+          "identity": {
+            "$ref": "#/components/schemas/StreamIdentity"
+          },
+          "generation": {
+            "type": "integer"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "dataUpdatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "value": {
+            "$ref": "#/components/schemas/SupermatterReading"
+          }
+        },
+        "required": [
+          "module",
+          "name",
+          "schemaVersion",
+          "identity",
+          "generation",
+          "revision",
+          "dataUpdatedAt",
+          "value"
+        ]
+      },
+      "AtmosphereReadingRecord": {
+        "type": "object",
+        "properties": {
+          "module": {
+            "const": "atmospherics"
+          },
+          "name": {
+            "const": "scan"
+          },
+          "schemaVersion": {
+            "const": 1
+          },
+          "identity": {
+            "$ref": "#/components/schemas/StreamIdentity"
+          },
+          "generation": {
+            "type": "integer"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "dataUpdatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "value": {
+            "$ref": "#/components/schemas/AtmosphereReading"
+          }
+        },
+        "required": [
+          "module",
+          "name",
+          "schemaVersion",
+          "identity",
+          "generation",
+          "revision",
+          "dataUpdatedAt",
+          "value"
+        ]
+      },
+      "AtmosAlertsRecord": {
+        "type": "object",
+        "properties": {
+          "module": {
+            "const": "atmospherics"
+          },
+          "name": {
+            "const": "alerts"
+          },
+          "schemaVersion": {
+            "const": 1
+          },
+          "identity": {
+            "$ref": "#/components/schemas/StreamIdentity"
+          },
+          "generation": {
+            "type": "integer"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "dataUpdatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "value": {
+            "$ref": "#/components/schemas/AtmosAlerts"
+          }
+        },
+        "required": [
+          "module",
+          "name",
+          "schemaVersion",
+          "identity",
+          "generation",
+          "revision",
+          "dataUpdatedAt",
+          "value"
+        ]
+      },
+      "DatasetRecord": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/GpsReadingRecord"
+          },
+          {
+            "$ref": "#/components/schemas/CrewManifestRecord"
+          },
+          {
+            "$ref": "#/components/schemas/PowerReadingRecord"
+          },
+          {
+            "$ref": "#/components/schemas/SupermatterReadingRecord"
+          },
+          {
+            "$ref": "#/components/schemas/AtmosphereReadingRecord"
+          },
+          {
+            "$ref": "#/components/schemas/AtmosAlertsRecord"
+          }
+        ]
+      },
+      "DatasetFeedFrame": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "reset",
+              "snapshot",
+              "ready",
+              "upsert",
+              "remove"
+            ]
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "dataset": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DatasetRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "identity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StreamIdentity"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "revision",
+          "dataset",
+          "identity"
+        ]
+      }
+    }
+  }
+}

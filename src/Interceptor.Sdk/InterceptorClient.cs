@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Interceptor.Core;
+using Interceptor.Core.Datasets;
 
 namespace Interceptor.Sdk;
 
@@ -43,6 +44,39 @@ public sealed class InterceptorClient
         using var response = await http.SendAsync(request, ct);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<InterfaceCatalogEntry[]>(cancellationToken: ct) ?? [];
+    }
+
+    public async Task<DatasetDefinition[]> GetDatasetDefinitionsAsync(CancellationToken ct=default)
+    {
+        using var request=Request("/api/v1/datasets");
+        using var response=await http.SendAsync(request,ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<DatasetDefinition[]>(cancellationToken:ct) ?? [];
+    }
+
+    private static string DatasetPath(string module,string name) =>
+        "/api/v1/datasets/"+Uri.EscapeDataString(module)+"/"+Uri.EscapeDataString(name);
+
+    public async Task<DatasetRecord<T>[]> GetDatasetAsync<T>(string module,string name,CancellationToken ct=default)
+    {
+        using var request=Request(DatasetPath(module,name));
+        using var response=await http.SendAsync(request,ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<DatasetRecord<T>[]>(cancellationToken:ct) ?? [];
+    }
+
+    public async IAsyncEnumerable<DatasetFeedFrame<T>> SubscribeDatasetAsync<T>(string module,string name,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct=default)
+    {
+        using var request=Request(DatasetPath(module,name)+"/feed");
+        using var response=await http.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,ct);
+        response.EnsureSuccessStatusCode();
+        using var reader=new StreamReader(await response.Content.ReadAsStreamAsync(ct));
+        var options=new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        while(await reader.ReadLineAsync(ct) is {} line)
+            if(line.StartsWith("data: ",StringComparison.Ordinal))
+                yield return JsonSerializer.Deserialize<DatasetFeedFrame<T>>(line[6..],options)
+                    ?? throw new JsonException("Invalid dataset frame");
     }
 
     public async Task<Dataset[]> GetDatasetsAsync(string module, CancellationToken ct = default)

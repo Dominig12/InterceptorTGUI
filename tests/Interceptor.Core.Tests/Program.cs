@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Interceptor.Core;
+using Interceptor.Core.Datasets;
 
 var store = new StateStore(new TguiProtocol(), ["Gps", "PowerMonitor"]);
 SourceEvent Ev(long seq, string type, string json = "{}", string stream = "a") =>
@@ -112,6 +113,31 @@ try
     Check(!ManagedSettingsStore.Same(firstSettings.Settings,settingsStore.Read().Settings),"restart required");
 }
 finally { Directory.Delete(settingsDirectory,true); }
+var normalizedStore = new StateStore(new TguiProtocol(), ["Gps","NtosAtmos","PowerMonitor"]);
+var datasets = new DatasetService(normalizedStore,BuiltInInterfaceCatalog.Create(),BlueMoonDatasets.Create());
+Check(datasets.List().Length == 6,"six normalized dataset definitions");
+var gpsPayload = """{"config":{"interface":"Gps","window":{"key":"g"}},"data":{"tag":"A","currentCoords":"1, 2, 3","power":1,"signals":[]}}""";
+normalizedStore.Apply(Ev(1,"reset",gpsPayload));
+var gps = datasets.Read("navigation","gps").Single();
+Check(gps.Value.GetProperty("position").GetProperty("z").GetInt32()==3 &&
+    gps.Value.GetProperty("powered").GetBoolean() &&
+    gps.Value.GetProperty("area").ValueKind==JsonValueKind.Null,"GPS typed data and unknown values");
+var normalizers=BlueMoonDatasets.Create().ToArray();
+var power=normalizers.Single(x=>x.Name=="power").Normalize(JsonDocument.Parse("""{"history":{"supply":[1000,2000],"demand":[]},"areas":[{"load":"2.5 kW"}]}""").RootElement);
+Check(power.GetProperty("supplyWatts").GetDouble()==2000 &&
+    power.GetProperty("demandWatts").ValueKind==JsonValueKind.Null &&
+    power.GetProperty("areas")[0].GetProperty("loadWatts").GetDouble()==2500,"power unit conversion");
+var atmosphere=normalizers.Single(x=>x.Name=="scan").Normalize(JsonDocument.Parse("""{"AirTemp":"bad","AirPressure":0,"AirData":[]}""").RootElement);
+Check(atmosphere.GetProperty("temperatureCelsius").ValueKind==JsonValueKind.Null &&
+    atmosphere.GetProperty("pressureKpa").GetDouble()==0,"malformed values differ from zero");
+using var datasetCancel = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+await using var datasetFeed = datasets.Subscribe("navigation","gps",datasetCancel.Token).GetAsyncEnumerator();
+Check(await datasetFeed.MoveNextAsync() && datasetFeed.Current.Kind=="reset","dataset reset");
+Check(await datasetFeed.MoveNextAsync() && datasetFeed.Current.Kind=="snapshot","dataset snapshot");
+Check(await datasetFeed.MoveNextAsync() && datasetFeed.Current.Kind=="ready","dataset ready");
+normalizedStore.Apply(Ev(2,"reset","""{"config":{"interface":"PowerMonitor","window":{"key":"p"}},"data":{"history":{}}}"""));
+Check(await datasetFeed.MoveNextAsync() && datasetFeed.Current.Kind=="remove","dataset removal on window reuse");
+Check(datasets.Read("navigation","gps").Length==0,"no stale normalized dataset");
 Console.WriteLine("All contract checks passed.");
 
 sealed class CaptureTestClock : TimeProvider

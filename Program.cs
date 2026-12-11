@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Interceptor.Core;
+using Interceptor.Core.Datasets;
 using Interceptor.Host;
 
 // CLI validation uses the exact same registry and validation as managed startup.
@@ -65,6 +66,8 @@ builder.WebHost.ConfigureKestrel(k =>
 builder.Services.AddSingleton<IProtocolReducer, TguiProtocol>();
 builder.Services.AddSingleton(sp => new StateStore(sp.GetRequiredService<IProtocolReducer>(), allowed));
 builder.Services.AddSingleton(registry);
+foreach (var normalizer in BlueMoonDatasets.Create()) builder.Services.AddSingleton<IDatasetNormalizer>(normalizer);
+builder.Services.AddSingleton<DatasetService>();
 foreach (var projection in BlueMoonProfile.CreateProjections(registry))
     builder.Services.AddSingleton<IStateProjection>(projection);
 builder.Services.AddSingleton<Ingestion>();
@@ -210,6 +213,27 @@ api.MapPost("/capture", async (SourceEvent value, CacheCapturePolicy policy, Ing
         _ => 400
     };
     return Results.Json(result, statusCode: code);
+});
+api.MapGet("/datasets", (DatasetService datasets) => Results.Ok(datasets.List()));
+api.MapGet("/datasets/{module}/{name}", (string module,string name,DatasetService datasets) =>
+    datasets.Contains(module,name) ? Results.Ok(datasets.Read(module,name)) : Results.NotFound());
+api.MapGet("/datasets/{module}/{name}/feed", async (string module,string name,HttpContext context,DatasetService datasets) =>
+{
+    if (!datasets.Contains(module,name)) { context.Response.StatusCode=404; return; }
+    context.Response.ContentType="text/event-stream";
+    context.Response.Headers.CacheControl="no-store";
+    var jsonOptions=new JsonSerializerOptions(JsonSerializerDefaults.Web);
+    await foreach(var frame in datasets.Subscribe(module,name,context.RequestAborted))
+    {
+        await context.Response.WriteAsync("data: "+JsonSerializer.Serialize(frame,jsonOptions)+"\n\n",context.RequestAborted);
+        await context.Response.Body.FlushAsync(context.RequestAborted);
+    }
+});
+api.MapGet("/openapi.json", () =>
+{
+    var stream=typeof(DashboardAssets).Assembly.GetManifestResourceStream("InterceptorTGUI.DatasetOpenApi.json")
+        ?? throw new InvalidOperationException("Dataset API specification missing");
+    return Results.Stream(stream,"application/json");
 });
 api.MapGet("/health", () => Results.Ok(new { status = "running", protocolVersion = 1 }));
 api.MapGet("/diagnostics", (StateStore store, Ingestion ingress, CaptureDiagnostics capture) =>

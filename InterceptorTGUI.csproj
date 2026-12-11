@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="Host/**/*.cs" />
+    <EmbeddedResource Include="Host/DatasetOpenApi.json" LogicalName="InterceptorTGUI.DatasetOpenApi.json" />
     <EmbeddedResource Include="Host/CacheExporter.js" LogicalName="InterceptorTGUI.CacheExporter.js" />
     <EmbeddedResource Include="Host/Dashboard/*" LogicalName="InterceptorTGUI.Dashboard.%(Filename)%(Extension)" />
     <ProjectReference Include="src/Interceptor.Core/Interceptor.Core.csproj" />

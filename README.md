@@ -111,3 +111,26 @@ The Settings dashboard uses a separate admin key and only manages port, source e
 Admin API: GET /api/v1/admin/settings returns active and pending settings plus restartRequired. PUT accepts revision, port, cacheEnabled and enabledInterfaces; stale revisions return 409. Stop the service before manually editing or reprovisioning the settings file. The store is designed for one service process per managed settings directory.
 
 Setup builds the host and validates a temporary settings document using the same registry as startup before replacing the saved configuration. Invalid settings or a build failure leave the existing settings file unchanged. The launcher uses the project directory regardless of the caller's working directory. You can also validate a document without starting the service using `dotnet run --project InterceptorTGUI.csproj --no-launch-profile -- --validate-settings <path>`.
+
+## Normalized Dataset API
+
+The existing /api/v1/modules/{module}/datasets JSON projections remain unchanged. The normalized API offers a separate versioned contract:
+- GET /api/v1/datasets — discover normalized model names, versions and source interfaces.
+- GET /api/v1/datasets/{module}/{name} — active dataset instances with provenance.
+- GET /api/v1/datasets/{module}/{name}/feed — authenticated SSE for a single dataset family.
+- GET /api/v1/openapi.json — OpenAPI 3.1 specification for the normalized Dataset API (read key required).
+
+The six built-in model families are navigation/gps, personnel/manifest, engineering/power, engineering/supermatter, atmospherics/scan and atmospherics/alerts. They normalize only the existing authorized fields; no capture policy is expanded. Missing or invalid scalars become null, not zero; missing collections become null, explicitly empty arrays remain empty. GPS coordinates are parsed as integer tile coordinates; atmosphere temperature is Celsius, pressure kPa, power watts, crystal temperature Kelvin. Supermatter gas amount retains the source unit (not inferred). Window instances are not fused by tag, area, or name.
+
+```csharp
+using Interceptor.Core.Datasets;
+
+var gps = await client.GetDatasetAsync<GpsReading>("navigation","gps",cancellationToken);
+await foreach (var frame in client.SubscribeDatasetAsync<PowerReading>("engineering","power",cancellationToken))
+{
+    // reset: clear local view; snapshot: stage; ready: publish baseline;
+    // upsert: replace by Identity; remove: delete by Identity.
+}
+```
+
+The dataset feed is filtered, so global revision numbers need not be contiguous. A reset/snapshot/ready sequence is the baseline; upsert and remove follow. Remove is emitted when a previously visible instance closes, suspends, becomes desynchronized, or changes dataset family. On disconnect discard the cached baseline and reconnect. This SDK method is a single connection, not the automatic reconnect wrapper used for the generic state feed. Normalizers are registered by module/name through IDatasetNormalizer; adding a model requires a registry definition and updating its OpenAPI schema and tests.
