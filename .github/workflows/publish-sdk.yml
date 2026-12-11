@@ -63,6 +63,7 @@ jobs:
           if-no-files-found: error
 
   publish:
+    if: github.event_name == 'push' || inputs.registry == 'github'
     needs: verify-and-pack
     runs-on: ubuntu-latest
     permissions:
@@ -96,14 +97,46 @@ jobs:
             dotnet nuget push "release-packages/$id.$SDK_VERSION.nupkg" \
               --source github --api-key "$PACKAGE_TOKEN" --configfile "$config"
           done
-      - name: Publish to nuget.org
-        if: env.TARGET_REGISTRY == 'nuget.org'
+      - name: Publication summary
+        shell: bash
+        run: |
+          {
+            echo "## SDK publication"
+            echo "Registry: $TARGET_REGISTRY"
+            echo "Version: $SDK_VERSION"
+            echo "Packages: InterceptorTGUI.Core, InterceptorTGUI.Sdk, InterceptorTGUI.Sdk.DependencyInjection"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish-nuget:
+    if: github.event_name == 'workflow_dispatch' && inputs.registry == 'nuget.org' && github.ref == 'refs/heads/master'
+    needs: verify-and-pack
+    runs-on: ubuntu-latest
+    environment: nuget
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      SDK_VERSION: ${{ needs.verify-and-pack.outputs.version }}
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: sdk-release-packages
+          path: release-packages
+      - name: NuGet trusted publishing login
+        id: nuget-login
+        uses: NuGet/login@v1
+        with:
+          user: 1DarkWater1
+      - name: Publish verified packages to NuGet.org
         env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         shell: bash
         run: |
           if [[ -z "$NUGET_API_KEY" ]]; then
-            echo "Configure the NUGET_API_KEY repository secret before publishing." >&2
+            echo "Trusted Publishing did not return a temporary key." >&2
             exit 1
           fi
           for id in InterceptorTGUI.Core InterceptorTGUI.Sdk InterceptorTGUI.Sdk.DependencyInjection; do
@@ -114,8 +147,7 @@ jobs:
         shell: bash
         run: |
           {
-            echo "## SDK publication"
-            echo "Registry: $TARGET_REGISTRY"
+            echo "## NuGet.org publication"
             echo "Version: $SDK_VERSION"
             echo "Packages: InterceptorTGUI.Core, InterceptorTGUI.Sdk, InterceptorTGUI.Sdk.DependencyInjection"
           } >> "$GITHUB_STEP_SUMMARY"

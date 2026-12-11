@@ -89,10 +89,31 @@ On Windows the NuGet CLI can encrypt stored credentials for the current machine/
 
 ### NuGet.org
 
-Review ownership of the package IDs, the project's license/redistribution terms, and create a scoped NuGet.org push API key for the three InterceptorTGUI package IDs. Store it as the repository Actions secret NUGET_API_KEY. Run Publish SDK with registry nuget.org on master. No personal token is needed in source code. After successful indexing:
+Review package ID ownership and license/redistribution terms. Configure a GitHub Actions environment named `nuget` in the repository settings, preferably restricting deployment branches to master. On NuGet.org, signed in as 1DarkWater1, create a Trusted Publishing policy with these values:
+
+| Field | Value |
+| --- | --- |
+| Policy name | InterceptorTGUI SDK |
+| Package owner | 1DarkWater1 |
+| CI/CD provider | GitHub Actions |
+| Repository owner | Dominig12 |
+| Repository | InterceptorTGUI |
+| Workflow file | publish-sdk.yml |
+| Environment | nuget |
+| Scope | Push new packages and package versions |
+
+Enter the following exact package IDs, one per line:
+
+```text
+InterceptorTGUI.Core
+InterceptorTGUI.Sdk
+InterceptorTGUI.Sdk.DependencyInjection
+```
+
+Run Publish SDK on master with registry nuget.org. The dedicated publish-nuget job uses `id-token: write` and `NuGet/login@v1` to obtain a short-lived push key after build verification, without storing a long-lived API key. GitHub Packages publication remains independent. After successful indexing:
 
 ```powershell
 dotnet add package InterceptorTGUI.Sdk --version 0.1.0-preview.1
 ```
 
-The version and registry must actually be published before installation is possible. Public visibility and NuGet.org account/secrets are owner-controlled; the workflow does not modify account settings or assign a license.
+The version and registry must actually be published before installation is possible. Public visibility, NuGet.org trusted policies, and GitHub environment settings are owner-controlled; the workflow does not modify account settings or assign a license.
