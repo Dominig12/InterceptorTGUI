@@ -34,10 +34,14 @@ jobs:
       - run: dotnet build examples/Interceptor.Consumer/Interceptor.Consumer.csproj -c Release
       - run: dotnet run --project tests/Interceptor.LoadTests -c Release -- 20000 | tee load-results.txt
         shell: bash
+      - run: python3 tests/http-load.test.py | tee http-load-results.txt
+        shell: bash
       - uses: actions/upload-artifact@v4
         with:
           name: synthetic-load-results
-          path: load-results.txt
+          path: |
+            load-results.txt
+            http-load-results.txt
   windows-package:
     needs: verify
     runs-on: windows-latest
@@ -66,6 +70,7 @@ jobs:
           $env:INTERCEPTOR_TEST_EXE = Join-Path $dest 'InterceptorTGUI.exe'
           python tests/replay-host.test.py
           if ($LASTEXITCODE -ne 0) { throw 'Package smoke test failed.' }
+          ./tests/windows-package.test.ps1 -Package $dest
       - uses: actions/upload-artifact@v4
         with:
           name: InterceptorTGUI-win-x64
