@@ -13,4 +13,7 @@ public static class DatasetKeys
     public static DatasetKey<SupermatterReading> Supermatter { get; } = new("engineering","supermatter");
     public static DatasetKey<AtmosphereReading> Atmosphere { get; } = new("atmospherics","scan");
     public static DatasetKey<AtmosAlerts> AtmosAlerts { get; } = new("atmospherics","alerts");
+    public static DatasetKey<ResearchTechweb> Techweb { get; } = new("research","techweb");
+    public static DatasetKey<ResearchServerStatus> ResearchServers { get; } = new("research","servers");
+    public static DatasetKey<ExperimentorReading> Experimentor { get; } = new("research","experimentor");
 }

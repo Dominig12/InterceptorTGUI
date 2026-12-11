@@ -214,3 +214,18 @@ CI builds the archive on Windows after Linux verification and runs the existing 
 `dotnet run --project tests/Interceptor.LoadTests -c Release -- 20000` warms up and measures 64 synthetic streams with 75% updates and 25% heartbeats, throughput, p50/p95/p99 reducer latency, allocations per event, managed heap before/after, 1000 normalized reads and bounded slow-subscriber behavior. This is a core microbenchmark/smoke test, not a live game or HTTP load benchmark. Results are hardware-dependent; no latency threshold is asserted. CI uploads the report. Heartbeats reuse immutable state; normalization is memoized per snapshot via weak keys and a thread-safe Lazy, so the cache does not retain historical revisions on its own.
 
 The HTTP smoke/load test (`python3 tests/http-load.test.py` after a Release build) uses eight concurrent synthetic streams, 2,000 updates over loopback HTTP, verifies final normalized values and SSE removal, and emits p50/p95/p99 latency. It disables cache capture and does not require BYOND. The Windows package test is designed only for a disposable CI account: it provisions settings with cache disabled, verifies DPAPI and authenticated managed startup, and requests graceful shutdown through redirected stdin. It refuses to modify an existing settings directory. Neither test claims to validate the interactive tray UI or live capture.
+
+## Research interfaces (BlueMoon)
+
+ResearchModule supports Techweb and NtosTechweb (research/techweb), RDServerControl (research/servers), and Experimentor (research/experimentor). The profile now has five modules and nine normalized dataset families. Based on BlueMoon source revision 78b58d2452bda1a3f1f002d8f272578fdc7271f7.
+
+The Techweb snapshot contains research-point balances and display rates, organization, research control flag, source tiers, costs, and affordability of visible nodes. The global compressed static node/design cache is deliberately omitted (large and includes undisplayed entries); node IDs are not resolved to names. Tier is retained as a raw source value. Affordability is not permission to research. Locked or unknown-lock consoles are not exported by the cache source; unlocking requires a fresh baseline. The server monitor reports RP/tick and Celsius; the experimentor reports item display name and boost values, not the action reference.
+
+Stop the service before changing the local authorization scope:
+
+```powershell
+./tools/setup.ps1 -AuthorizedInterfaces Gps,Techweb,NtosTechweb,RDServerControl,Experimentor -ReplaceSettings
+./tools/start.ps1
+```
+
+Open an authorized console and select research/techweb, research/servers or research/experimentor in Dashboard Datasets. Use DatasetKeys.Techweb, DatasetKeys.ResearchServers or DatasetKeys.Experimentor in the SDK. No actions are issued to the game. Existing payload limits remain unchanged; exceptionally large visible node lists may exceed the current exporter budget, in which case live validation is needed.

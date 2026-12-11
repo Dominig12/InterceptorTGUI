@@ -103,6 +103,11 @@
           if (!excluded.test(k) && own(section,k)) data[k] = sanitize(section[k]);
         });
       });
+      // The Techweb UI hides research behind its lock screen. Never export that hidden view.
+      if ((name === 'Techweb' || name === 'NtosTechweb') &&
+          data.locked !== false && data.locked !== 0) {
+        deactivate('suspend'); return;
+      }
       queue('update',snapshot());
     } catch (_) { /* Diagnostics must never interfere with TGUI. */ }
   };

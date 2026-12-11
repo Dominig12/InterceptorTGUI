@@ -23,7 +23,10 @@ public sealed class CacheCapturePolicy
         Fields = allowedInterfaces.Distinct(StringComparer.Ordinal)
             .Select(name => (name, fields: config.GetSection("Fields:" + name).Get<string[]>()
                 ?? registry.Find(name)?.Fields.ToArray() ?? []))
-            .Where(x => x.fields.Length > 0)
+            .Select(x => (x.name, fields: x.name is "Techweb" or "NtosTechweb"
+                ? x.fields.Intersect(registry.Find(x.name)?.Fields ?? Array.Empty<string>(), StringComparer.Ordinal).ToArray()
+                : x.name == "Experimentor" ? x.fields.Where(f => f != "loaded_item_ref").ToArray() : x.fields))
+            .Where(x => x.fields.Length > 0 && (x.name is not ("Techweb" or "NtosTechweb") || x.fields.Contains("locked", StringComparer.Ordinal)))
             .ToDictionary(x => x.name, x => x.fields, StringComparer.Ordinal);
     }
 
@@ -58,6 +61,18 @@ public sealed class CacheCapturePolicy
         };
         if (cfg["status"] is JsonValue status && status.TryGetValue<int>(out var numericStatus))
             ((JsonObject)safe["config"]!)["status"] = numericStatus;
+        // Techweb's nested static_data is a global catalog, not the current visible node list.
+        // Require an explicit unlocked full snapshot for the cache capability.
+        var techweb = name is "Techweb" or "NtosTechweb";
+        if (techweb)
+        {
+            if (payload["data"] is not JsonObject dynamicData ||
+                !fields.Contains("locked", StringComparer.Ordinal) ||
+                dynamicData["locked"] is not JsonValue lockState ||
+                !(lockState.TryGetValue<bool>(out var isLocked) && !isLocked ||
+                  lockState.TryGetValue<int>(out var numericLock) && numericLock == 0))
+                return null;
+        }
         foreach (var section in new[] { "static_data", "data" })
         {
             if (!payload.TryGetPropertyValue(section, out var value)) continue;

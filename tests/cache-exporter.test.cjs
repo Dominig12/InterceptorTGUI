@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const script = fs.readFileSync('Host/CacheExporter.js','utf8');
 const settings = {endpoint:'http://127.0.0.1:5000/api/v1/capture',key:'test',session:'test-session',
   fields:{Gps:['tag','currentCoords','signals']}};
-function setup() {
+function setup(configuration=settings) {
   const calls = [], timers = [], handlers = {};
   const window = {Byond:{parseJson:JSON.parse},addEventListener:(name,fn)=>handlers[name]=fn};
   let responder = () => Promise.resolve({ok:true,status:200});
@@ -13,7 +13,7 @@ function setup() {
     calls.push({url,headers:opts.headers,body:JSON.parse(opts.body)});
     return responder();
   },setInterval:fn=>timers.push(fn),setTimeout,clearTimeout});
-  vm.runInContext(script.replace('/*__INTERCEPTOR_CONFIG__*/null',JSON.stringify(settings)),context);
+  vm.runInContext(script.replace('/*__INTERCEPTOR_CONFIG__*/null',JSON.stringify(configuration)),context);
   return {calls,timers,handlers,observe:window.__interceptorTguiObserve,respond:fn=>responder=fn};
 }
 const flush = () => new Promise(resolve=>setImmediate(resolve));
@@ -61,4 +61,26 @@ test('conflict resynchronizes with a reset',async()=>{
   s.observe(update({currentCoords:'2, 1, 1'})); await flush(); await flush();
   assert.equal(s.calls[2].body.eventType,'reset');
   assert.equal(s.calls[2].body.payload.data.tag,'A');
+});
+
+test('techweb visible fields, lock lifecycle and unlock reset',async()=>{
+  const s=setup({...settings,fields:{Techweb:['locked','points','points_last_tick','nodes','researchable']}});
+  s.observe({type:'update',payload:{config:{interface:'Techweb',window:{key:'t1'}},
+    static_data:{static_data:{node_cache:{secret:{name:'not exported'}}},researchable:1},
+    data:{locked:0,points:{'General Research':100},nodes:[{id:'demo',tier:1}]}}});
+  await flush();
+  assert.equal(s.calls.length,1);
+  assert.equal(s.calls[0].body.eventType,'reset');
+  assert.equal(s.calls[0].body.payload.data.static_data,undefined);
+  assert.equal(s.calls[0].body.payload.data.points['General Research'],100);
+  s.observe(update({points:{'General Research':200}},'Techweb','t1'));await flush();
+  assert.equal(s.calls[1].body.payload.data.locked,0);
+  s.observe(update({locked:1,points:{'General Research':300}},'Techweb','t1'));await flush();
+  assert.equal(s.calls[2].body.eventType,'suspend');
+  assert.deepEqual(s.calls[2].body.payload,{});
+  s.observe(update({locked:1,points:{'General Research':400}},'Techweb','t1'));await flush();
+  assert.equal(s.calls.length,3);
+  s.observe(update({locked:0,points:{'General Research':500}},'Techweb','t1'));await flush();
+  assert.equal(s.calls[3].body.eventType,'reset');
+  assert.equal(s.calls[3].body.payload.data.nodes,undefined);
 });

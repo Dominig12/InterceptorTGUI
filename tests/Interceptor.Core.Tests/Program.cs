@@ -119,7 +119,7 @@ try
 finally { Directory.Delete(settingsDirectory,true); }
 var normalizedStore = new StateStore(new TguiProtocol(), ["Gps","NtosAtmos","PowerMonitor"]);
 var datasets = new DatasetService(normalizedStore,BuiltInInterfaceCatalog.Create(),BlueMoonDatasets.Create());
-Check(datasets.List().Length == 6,"six normalized dataset definitions");
+Check(datasets.List().Length == 9,"nine normalized dataset definitions");
 var gpsPayload = """{"config":{"interface":"Gps","window":{"key":"g"}},"data":{"tag":"A","currentCoords":"1, 2, 3","power":1,"signals":[]}}""";
 normalizedStore.Apply(Ev(1,"reset",gpsPayload));
 var gps = datasets.Read("navigation","gps").Single();
@@ -191,8 +191,8 @@ try
 }
 finally{Directory.Delete(replayDirectory,true);}
 var moduleCatalog=BlueMoonModules.Create();
-Check(moduleCatalog.Modules.Count==4&&moduleCatalog.Registrations.Count==6,"module composition");
-Check(moduleCatalog.Registry.Definitions.Count==6&&moduleCatalog.Normalizers().Count()==6,"single declaration supplies registry and normalizers");
+Check(moduleCatalog.Modules.Count==5&&moduleCatalog.Registrations.Count==9,"module composition");
+Check(moduleCatalog.Registry.Definitions.Count==9&&moduleCatalog.Normalizers().Count()==9,"single declaration supplies registry and normalizers");
 Check(moduleCatalog.Registrations.All(r=>r.Definition.SchemaVersion==r.Normalizer.SchemaVersion),"module schema versions consistent");
 var generatedDoc=DatasetOpenApi.Create(moduleCatalog);
 var schemas=generatedDoc["components"]!["schemas"]!.AsObject();
@@ -238,6 +238,31 @@ Check(countedCalls==1,"concurrent reads normalize once per snapshot");
 heartbeatStore.Apply(Ev(3,"update","""{"data":{"tag":"B"}}"""));
 _ = cachedService.Read("navigation","gps");
 Check(countedCalls==2,"new revision gets new projection");
+var researchDefinition=registry.Find("Techweb")!;
+Check(researchDefinition==registry.Find("NtosTechweb")&&researchDefinition.Module=="research"&&
+    !researchDefinition.Fields.Contains("static_data"),"research aliases and no global catalog");
+var techNormalizer=normalizers.Single(n=>n.Module=="research"&&n.Name=="techweb");
+var techData=JsonDocument.Parse("""{"locked":0,"researchable":1,"sec_protocols":1,"web_org":"Synthetic","points":{"General Research":1000,"Nanite Research":0},"points_last_tick":{"General Research":50},"nodes":[{"id":"demo","tier":1,"can_unlock":1,"costs":{"General Research":500}},{"id":"known","tier":0,"can_unlock":0,"costs":[]},{}]}""").RootElement;
+var tech=techNormalizer.Normalize(techData).Deserialize<ResearchTechweb>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+Check(tech.Nodes?.Length==2&&tech.Nodes[0].Tier==1&&tech.Nodes[0].CanAffordCost==true&&
+    tech.Nodes[0].Costs?[0].Points==500&&tech.Nodes[1].Costs?.Length==0,"research node contracts");
+Check(tech.Points?.Length==2&&tech.Points.Single(p=>p.Type=="General Research").PointsPerSecond==50&&
+    tech.Points.Single(p=>p.Type=="Nanite Research").Points==0&&
+    tech.Points.Single(p=>p.Type=="Nanite Research").PointsPerSecond is null,"research balances");
+var lockedTech=techNormalizer.Normalize(JsonDocument.Parse("""{"locked":1,"points":{"General Research":999},"nodes":[{"id":"demo"}]}""").RootElement);
+Check(lockedTech.GetProperty("points").ValueKind==JsonValueKind.Null&&lockedTech.GetProperty("nodes").ValueKind==JsonValueKind.Null,"locked techweb projection withheld");
+var missingTech=techNormalizer.Normalize(JsonDocument.Parse("""{"points":{"General Research":999}}""").RootElement);
+Check(missingTech.GetProperty("points").ValueKind==JsonValueKind.Null,"unknown lock state withheld");
+var emptyTech=techNormalizer.Normalize(JsonDocument.Parse("""{"locked":false,"points":[],"nodes":[]}""").RootElement);
+Check(emptyTech.GetProperty("points").GetArrayLength()==0&&emptyTech.GetProperty("nodes").GetArrayLength()==0,"empty research lists");
+var researchServers=normalizers.Single(n=>n.Module=="research"&&n.Name=="servers").Normalize(
+    JsonDocument.Parse("""{"total_servers":1,"online_servers":1,"total_income":12.5,"servers":[{"id":"A","connected":1,"temperature":20,"temp_high":40,"temp_critical":60,"income":12.5,"status":"online"}]}""").RootElement);
+Check(researchServers.GetProperty("servers")[0].GetProperty("temperatureCelsius").GetDouble()==20&&
+    researchServers.GetProperty("totalIncomePointsPerTick").GetDouble()==12.5,"research server units");
+var experimentorData=normalizers.Single(n=>n.Module=="research"&&n.Name=="experimentor").Normalize(
+    JsonDocument.Parse("""{"linked_console":1,"loaded_item":"Demo","loaded_item_ref":"ref","boost_data":[{"name":"Demo","points":null,"status":"available"}]}""").RootElement);
+Check(!experimentorData.TryGetProperty("loadedItemRef",out _)&&
+    experimentorData.GetProperty("boosts")[0].GetProperty("points").ValueKind==JsonValueKind.Null,"experimentor no action references");
 Console.WriteLine("All contract checks passed.");
 
 sealed class CaptureTestClock : TimeProvider
