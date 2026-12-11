@@ -4,7 +4,7 @@ namespace Interceptor.Host;
 
 public static class DashboardAssets
 {
-    public static void MapDashboard(this WebApplication app)
+    public static void MapDashboard(this WebApplication app, bool replayMode = false)
     {
         Map("/", "index.html", "text/html; charset=utf-8");
         Map("/dashboard/style.css", "style.css", "text/css; charset=utf-8");
@@ -21,6 +21,10 @@ public static class DashboardAssets
                 ?? throw new InvalidOperationException("Missing dashboard resource: " + file);
             using var reader = new StreamReader(stream);
             var contents = reader.ReadToEnd();
+            if (file == "index.html")
+                contents = contents.Replace("<!-- REPLAY_MODE -->", replayMode
+                    ? "<div class=\"replay-banner\" role=\"status\">REPLAY MODE · Recorded test data · No live DreamSeeker connection</div>"
+                    : string.Empty, StringComparison.Ordinal);
             app.MapGet(route, (HttpContext context) =>
             {
                 context.Response.Headers.CacheControl = "no-store";

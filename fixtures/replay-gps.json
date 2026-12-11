@@ -1,0 +1,35 @@
+{
+  "formatVersion": 1,
+  "interfaces": [
+    "Gps"
+  ],
+  "durationMs": 1000,
+  "events": [
+    {
+      "offsetMs": 0,
+      "streamId": "w1",
+      "interfaceName": "Gps",
+      "eventType": "reset",
+      "data": {
+        "tag": "DEMO",
+        "currentArea": "Test area",
+        "currentCoords": "1, 2, 1",
+        "power": 1,
+        "signals": []
+      }
+    },
+    {
+      "offsetMs": 500,
+      "streamId": "w1",
+      "interfaceName": "Gps",
+      "eventType": "update",
+      "data": {
+        "tag": "DEMO",
+        "currentArea": "Test area",
+        "currentCoords": "2, 2, 1",
+        "power": 1,
+        "signals": []
+      }
+    }
+  ]
+}

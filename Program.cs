@@ -346,5 +346,5 @@ api.MapGet("/events", async (HttpContext context, StateStore store) =>
     }
 });
 app.MapHub<StreamHub>("/stream");
-app.MapDashboard();
+app.MapDashboard(replay is not null);
 app.Run();
