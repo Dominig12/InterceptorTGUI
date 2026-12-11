@@ -3,19 +3,27 @@ using Interceptor.Sdk;
 
 namespace Interceptor.Sdk.DependencyInjection;
 
-/// <summary>Registers a typed, read-only client with a dedicated loopback HTTP handler.</summary>
+/// <summary>Registers a unified client with a dedicated loopback HTTP handler.</summary>
 public static class ServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers InterceptorClient. Supply a ReadKey, never an ingest or admin key.
+    /// Registers InterceptorClient. Supply a ReadKey and optionally a distinct ActionKey; never an ingest or admin key.
     /// Use a CancellationToken for every operation, especially streaming subscriptions.
     /// </summary>
     public static IHttpClientBuilder AddInterceptorClient(this IServiceCollection services,
-        Uri baseAddress, string readKey)
+        Uri baseAddress, string readKey) => AddInterceptorClient(services, baseAddress, readKey, null);
+
+    public static IHttpClientBuilder AddInterceptorClient(this IServiceCollection services,
+        Uri baseAddress, string readKey, string? actionKey)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(baseAddress);
         ArgumentException.ThrowIfNullOrWhiteSpace(readKey);
+        if (actionKey is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(actionKey);
+            if (actionKey == readKey) throw new ArgumentException("ReadKey and ActionKey must differ.", nameof(actionKey));
+        }
         if (!baseAddress.IsAbsoluteUri || !baseAddress.IsLoopback ||
             baseAddress.Scheme != Uri.UriSchemeHttp && baseAddress.Scheme != Uri.UriSchemeHttps ||
             baseAddress.UserInfo.Length != 0 || baseAddress.AbsolutePath != "/" ||
@@ -35,7 +43,7 @@ public static class ServiceCollectionExtensions
                 UseCookies = false
             })
             .RedactLoggedHeaders(new[] { "Authorization" })
-            .AddTypedClient<InterceptorClient>((http, _) => new InterceptorClient(http, readKey));
+            .AddTypedClient<InterceptorClient>((http, _) => new InterceptorClient(http, readKey, actionKey));
     }
     public static IHttpClientBuilder AddInterceptorActionClient(this IServiceCollection services,
         Uri baseAddress,string actionKey)

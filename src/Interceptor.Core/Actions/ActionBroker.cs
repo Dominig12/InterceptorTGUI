@@ -32,8 +32,25 @@ public sealed class ActionBroker(StateStore store,bool enabled,string captureSou
     private bool Eligible(InterfaceSnapshot? s)=>s is not null&&allowed.Contains(s.InterfaceName)&&
         Owned(s.Identity)&&ActionCatalog.Interactive(s)&&ActionCatalog.List().Any(d=>d.InterfaceName==s.InterfaceName);
     private static bool Pending(Entry entry)=>entry.Receipt.State is "queued" or "delivered";
-    private static void Finish(Entry entry,string state,string? detail=null)=>
+    private TaskCompletionSource changed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private void Finish(Entry entry,string state,string? detail=null)
+    {
         entry.Receipt=entry.Receipt with{State=state,Detail=detail};
+        var prior=changed;
+        changed=new(TaskCreationOptions.RunContinuationsAsynchronously);
+        prior.TrySetResult();
+    }
+
+    /// <summary>Atomically observes a receipt and its next change signal. Periodic
+    /// sweeping remains necessary for expiry and window invalidation.</summary>
+    public (ActionReceipt? Receipt, Task Changed) Observe(Guid id)
+    {
+        lock(gate)
+        {
+            Sweep(clock.GetUtcNow());
+            return (entries.TryGetValue(id,out var entry)?entry.Receipt:null,changed.Task);
+        }
+    }
     private void Sweep(DateTimeOffset now)
     {
         foreach(var id in listeners.Where(p=>now-p.Value.At>ListenerLifetime).Select(p=>p.Key).ToArray())

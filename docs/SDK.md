@@ -101,4 +101,4 @@ Package visibility, licensing and trusted policies remain owner-controlled.
 
 ## Optional input client
 
-The SDK provides InterceptorActionClient and typed TelescienceActions methods. Configure a separate ActionKey and use AddInterceptorActionClient with the DI package. See [action API](https://github.com/Dominig12/InterceptorTGUI/blob/master/docs/ACTIONS.md) for local opt-in, supported operations and receipt semantics. A dispatched receipt is not game-server success.
+The unified InterceptorClient exposes queries, subscriptions and Actions using a single HttpClient. Configure a distinct optional ActionKey via AddInterceptorClient(uri, readKey, actionKey). Typed TelescienceActions methods work directly on InterceptorClient. Legacy standalone InterceptorActionClient and DI registration remain available for compatibility. See [action API](https://github.com/Dominig12/InterceptorTGUI/blob/master/docs/ACTIONS.md) for local opt-in, supported operations and receipt semantics. A dispatched receipt is not game-server success.

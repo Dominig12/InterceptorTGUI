@@ -11,12 +11,35 @@ public sealed class InterceptorClient
 {
     private readonly HttpClient http;
     private readonly string key;
-    public InterceptorClient(HttpClient http, string readKey)
+    private readonly InterceptorActionClient? actions;
+    public bool CanSubmitActions => actions is not null;
+    public InterceptorActionClient Actions => actions ??
+        throw new InvalidOperationException("An ActionKey must be configured to use actions.");
+
+    public InterceptorClient(HttpClient http, string readKey) : this(http, readKey, null) { }
+
+    public InterceptorClient(HttpClient http, string readKey, string? actionKey)
     {
+        ArgumentNullException.ThrowIfNull(http);
+        ArgumentException.ThrowIfNullOrWhiteSpace(readKey);
+        var uri = http.BaseAddress;
+        if (uri is null || !uri.IsAbsoluteUri || !uri.IsLoopback ||
+            (uri.Scheme != "http" && uri.Scheme != "https") || uri.UserInfo.Length != 0 ||
+            uri.AbsolutePath != "/" || uri.Query.Length != 0 || uri.Fragment.Length != 0)
+            throw new ArgumentException("Local service origin required.", nameof(http));
         this.http = http;
         key = readKey;
-        if (http.BaseAddress is not { IsLoopback: true }) throw new ArgumentException("Local service URI required");
+        if (actionKey is not null)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(actionKey);
+            if (actionKey == readKey) throw new ArgumentException("ReadKey and ActionKey must differ.", nameof(actionKey));
+            actions = new InterceptorActionClient(http, actionKey);
+        }
     }
+
+    // Existing read and stream methods remain available directly on this client.
+    public IAsyncEnumerable<Interceptor.Core.Actions.ActionReceipt> WatchActionAsync(Guid id,
+        CancellationToken ct = default) => Actions.WatchAsync(id, ct);
     private HttpRequestMessage Request(string route)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, route);
