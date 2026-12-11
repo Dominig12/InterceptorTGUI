@@ -12,12 +12,14 @@ public sealed class CacheCapturePolicy
     public string InstanceId { get; } = Guid.NewGuid().ToString("N");
     public IReadOnlyDictionary<string, string[]> Fields { get; }
     public bool Enabled { get; }
+    public bool ActionsEnabled { get; }
     public bool AllowFileOrigin { get; }
     public string[] ExtraOrigins { get; }
 
-    public CacheCapturePolicy(IConfiguration config, IEnumerable<string> allowedInterfaces, InterfaceRegistry registry)
+    public CacheCapturePolicy(IConfiguration config, IEnumerable<string> allowedInterfaces, InterfaceRegistry registry, bool actionsEnabled = false)
     {
         Enabled = config.GetValue("Enabled", true);
+        ActionsEnabled = Enabled && actionsEnabled;
         AllowFileOrigin = config.GetValue("AllowFileOrigin", true);
         ExtraOrigins = config.GetSection("AllowedOrigins").Get<string[]>() ?? [];
         Fields = allowedInterfaces.Distinct(StringComparer.Ordinal)

@@ -3,6 +3,7 @@ param(
     [string[]]$AuthorizedInterfaces,
     [ValidateRange(1024,65535)][int]$Port = 5000,
     [switch]$DisableCache,
+    [switch]$EnableActions,
     [switch]$ReplaceSettings
 )
 $ErrorActionPreference = 'Stop'
@@ -10,6 +11,7 @@ if ($env:OS -ne 'Windows_NT') { throw 'Windows DPAPI is required.' }
 $directory = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'InterceptorTGUI'
 $settingsPath = Join-Path $directory 'settings.json'
 $keysPath = Join-Path $directory 'keys.json'
+$actionKeyPath = Join-Path $directory 'action-key.txt'
 if ((Test-Path $settingsPath) -and -not $ReplaceSettings) { throw 'Settings already exist. Use -ReplaceSettings while stopped to explicitly reprovision authorization.' }
 if ($null -eq $AuthorizedInterfaces) {
     $AuthorizedInterfaces = @((Read-Host 'Enter explicitly authorized interface names separated by commas (blank for none)') -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -29,9 +31,21 @@ if (-not (Test-Path $keysPath)) {
         Move-Item -Path $temporary -Destination $keysPath
     } finally { if (Test-Path $temporary) { Remove-Item $temporary } }
 }
+# Existing read/admin/ingest keys are unchanged. Action access is separately provisioned.
+if ($EnableActions -and $DisableCache) { throw 'Actions require cache capture.' }
+if ($EnableActions -and !(Test-Path -LiteralPath $actionKeyPath)) {
+    $value = [Guid]::NewGuid().ToString('N') + [Guid]::NewGuid().ToString('N')
+    $encrypted = ConvertFrom-SecureString (ConvertTo-SecureString $value -AsPlainText -Force)
+    $tmpKey = $actionKeyPath + '.' + [Guid]::NewGuid().ToString('N') + '.tmp'
+    try {
+        [IO.File]::WriteAllText($tmpKey,$encrypted)
+        [IO.File]::Move($tmpKey,$actionKeyPath)
+    } finally { if (Test-Path -LiteralPath $tmpKey) { Remove-Item -LiteralPath $tmpKey } }
+}
 $config = @{
     port = $Port
     cacheEnabled = -not $DisableCache.IsPresent
+    actionsEnabled = $EnableActions.IsPresent
     authorizedInterfaces = @($AuthorizedInterfaces)
     enabledInterfaces = @($AuthorizedInterfaces)
 }

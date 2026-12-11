@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Interceptor.Core;
+using Interceptor.Core.Actions;
 using Interceptor.Core.Datasets;
 using Interceptor.Core.Recording;
 using Interceptor.Core.Modules;
@@ -88,6 +89,10 @@ if (port is < 1024 or > 65535) throw new InvalidOperationException("Interceptor 
 var ingestKey = options["IngestKey"];
 var readKey = options["ReadKey"];
 var adminKey = options["AdminKey"];
+var actionKey = options["ActionKey"];
+var actionsEnabled = replay is null && (activeSettings?.ActionsEnabled ?? options.GetValue("Actions:Enabled", false));
+if(actionsEnabled && (string.IsNullOrWhiteSpace(actionKey)||actionKey.Length<32||actionKey==readKey||actionKey==ingestKey||actionKey==adminKey))
+    throw new InvalidOperationException("Actions require a distinct ActionKey of at least 32 characters.");
 if (string.IsNullOrWhiteSpace(ingestKey) || string.IsNullOrWhiteSpace(readKey) ||
     ingestKey.Length < 32 || readKey.Length < 32 || ingestKey == readKey)
     throw new InvalidOperationException("Configure distinct Interceptor:IngestKey and ReadKey (at least 32 characters).");
@@ -112,8 +117,10 @@ foreach (var projection in modules.Projections())
     builder.Services.AddSingleton<IStateProjection>(projection);
 builder.Services.AddSingleton<Ingestion>();
 builder.Services.AddHostedService<Ingestion>(sp => sp.GetRequiredService<Ingestion>());
-var capturePolicy = new CacheCapturePolicy(options.GetSection("Cache"), allowed, registry);
+var capturePolicy = new CacheCapturePolicy(options.GetSection("Cache"), allowed, registry, actionsEnabled);
 builder.Services.AddSingleton(capturePolicy);
+builder.Services.AddSingleton(sp=>new ActionBroker(sp.GetRequiredService<StateStore>(),capturePolicy.ActionsEnabled,
+    CacheCapturePolicy.SourceId,capturePolicy.InstanceId+"-",capturePolicy.Fields.Keys));
 var captureDiagnostics = new CaptureDiagnostics();
 builder.Services.AddSingleton(captureDiagnostics);
 if(replay is null)
@@ -137,7 +144,7 @@ if(replay is not null)
     // Replay is a separate, read-only host. It must not accept live producers.
     app.Use(async (context,next)=>
     {
-        if(context.Request.Path.StartsWithSegments("/api/v1/capture")||context.Request.Path.StartsWithSegments("/api/v1/ingest"))
+        if(context.Request.Path.StartsWithSegments("/api/v1/capture")||context.Request.Path.StartsWithSegments("/api/v1/ingest")||context.Request.Path.StartsWithSegments("/api/v1/actions"))
         {context.Response.StatusCode=403;return;}
         await next();
     });
@@ -165,7 +172,7 @@ app.Use(async (context, next) =>
 // Reject browser cross-origin access; no permissive CORS.
 app.Use(async (context, next) =>
 {
-    if (string.Equals(context.Request.Path.Value, "/api/v1/capture", StringComparison.OrdinalIgnoreCase))
+    if (context.Request.Path.StartsWithSegments("/api/v1/capture"))
     {
         if (!capturePolicy.Enabled || capturePolicy.Fields.Count == 0)
         { context.Response.StatusCode = 404; return; }
@@ -202,10 +209,12 @@ app.Use(async (context, next) =>
     {
         var isWrite = context.Request.Path.StartsWithSegments("/api/v1/ingest");
         var isAdmin = context.Request.Path.StartsWithSegments("/api/v1/admin");
+        var isAction = context.Request.Path.StartsWithSegments("/api/v1/actions");
+        if (isAction && !capturePolicy.ActionsEnabled) { context.Response.StatusCode=404; return; }
         if (isAdmin && (string.IsNullOrWhiteSpace(adminKey) || managedStore is null))
         { context.Response.StatusCode = 404; return; }
-        var expected = isAdmin ? adminKey : isWrite ? ingestKey : readKey;
-        if (isAdmin) context.Response.Headers.CacheControl = "no-store";
+        var expected = isAction ? actionKey : isAdmin ? adminKey : isWrite ? ingestKey : readKey;
+        if (isAdmin || isAction) context.Response.Headers.CacheControl = "no-store";
         var actual = context.Request.Headers.Authorization.ToString();
         if (!actual.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ||
             !CryptographicOperations.FixedTimeEquals(
@@ -248,6 +257,8 @@ if (managedStore is not null && activeSettings is not null)
 
 api.MapPost("/ingest", async (SourceEvent value, Ingestion ingress, CancellationToken ct) =>
 {
+    // A normal producer must not impersonate a live action-capable page.
+    if(value.SourceId==CacheCapturePolicy.SourceId)return Results.StatusCode(403);
     var result = await ingress.SubmitAsync(value, ct);
     var code = result.Outcome switch
     {
@@ -276,6 +287,19 @@ api.MapPost("/capture", async (SourceEvent value, CacheCapturePolicy policy, Ing
     };
     return Results.Json(result, statusCode: code);
 });
+api.MapGet("/actions/catalog", (ActionBroker broker) => Results.Ok(ActionCatalog.List()));
+api.MapGet("/actions/targets", (ActionBroker broker) => Results.Ok(broker.Targets()));
+api.MapPost("/actions", (ActionRequest request, ActionBroker broker) =>
+{
+    var receipt=broker.Submit(request);
+    return Results.Json(receipt,statusCode:receipt.State=="rejected"?409:202);
+});
+api.MapGet("/actions/{id:guid}", (Guid id,ActionBroker broker) =>
+    broker.Get(id) is {} receipt?Results.Ok(receipt):Results.NotFound());
+api.MapPost("/capture/actions/poll", (ActionPoll poll,ActionBroker broker) =>
+    broker.Enabled && broker.Poll(poll) is {} delivery?Results.Ok(delivery):Results.NoContent());
+api.MapPost("/capture/actions/report", (ActionReport report,ActionBroker broker) =>
+    broker.Report(report)?Results.NoContent():Results.StatusCode(409));
 api.MapGet("/datasets", (DatasetService datasets) => Results.Ok(datasets.List()));
 api.MapGet("/datasets/{module}/{name}", (string module,string name,DatasetService datasets) =>
     datasets.Contains(module,name) ? Results.Ok(datasets.Read(module,name)) : Results.NotFound());
@@ -318,7 +342,7 @@ api.MapGet("/state-feed", async (HttpContext context, StateStore store) =>
 api.MapGet("/capabilities", (StateStore store) => Results.Ok(new
 {
     protocol = "bluemoon-tgui", protocolVersion = 1,
-    allowedInterfaces = store.AllowedInterfaces, transports = new[] { "rest", "sse", "signalr" }, stateFeedVersion = 1, mode=replay is null?"live":"replay"
+    allowedInterfaces = store.AllowedInterfaces, transports = new[] { "rest", "sse", "signalr" }, stateFeedVersion = 1, actionsEnabled=capturePolicy.ActionsEnabled, mode=replay is null?"live":"replay"
 }));
 api.MapGet("/catalog", (InterfaceRegistry catalog, StateStore store, CacheCapturePolicy policy) =>
     Results.Ok(catalog.Describe(store.AllowedInterfaces, policy.Fields)));

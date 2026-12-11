@@ -65,6 +65,11 @@ try {
             $info.EnvironmentVariables['Interceptor__ReadKey'] = Unprotect $keys.read
             $info.EnvironmentVariables['Interceptor__AdminKey'] = Unprotect $keys.admin
             $info.EnvironmentVariables['Interceptor__ManagedSettings'] = 'true'
+            [void]$info.EnvironmentVariables.Remove('Interceptor__ActionKey')
+            if ($config.actionsEnabled) {
+                $encrypted = Get-Content -LiteralPath (Join-Path $directory 'action-key.txt') -Raw
+                $info.EnvironmentVariables['Interceptor__ActionKey'] = Unprotect $encrypted.Trim()
+            }
             $info.EnvironmentVariables['Interceptor__LauncherStdin'] = 'true'
             $script:child = [Diagnostics.Process]::Start($info)
         } catch { Notify "Unable to start service. Run tools/start.ps1 for console diagnostics." }

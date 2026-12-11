@@ -89,7 +89,7 @@ public sealed class CacheInjector(
                     var settings = JsonSerializer.Serialize(new
                     {
                         endpoint = $"http://127.0.0.1:{port}/api/v1/capture",
-                        key = policy.Key, session, fields = policy.Fields
+                        key = policy.Key, session, fields = policy.Fields, actions = policy.ActionsEnabled
                     });
                     var script = exporter.Replace("/*__INTERCEPTOR_CONFIG__*/null", settings, StringComparison.Ordinal);
                     foreach (var path in Directory.EnumerateFiles(folder, "tgui-window-*.html", SearchOption.TopDirectoryOnly))
@@ -176,7 +176,10 @@ public sealed class CacheInjector(
         using var stream = typeof(CacheInjector).Assembly.GetManifestResourceStream("InterceptorTGUI.CacheExporter.js")
             ?? throw new InvalidOperationException("Embedded cache exporter missing");
         using var reader = new StreamReader(stream);
-        return reader.ReadToEnd();
+        using var actions = typeof(CacheInjector).Assembly.GetManifestResourceStream("InterceptorTGUI.CacheActions.js")
+            ?? throw new InvalidOperationException("Embedded action adapter missing");
+        using var actionReader = new StreamReader(actions);
+        return reader.ReadToEnd().Replace("/*__INTERCEPTOR_ACTION_ADAPTER__*/null",actionReader.ReadToEnd().Trim(),StringComparison.Ordinal);
     }
 }
 

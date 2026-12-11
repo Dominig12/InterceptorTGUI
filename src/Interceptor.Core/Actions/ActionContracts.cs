@@ -11,7 +11,7 @@ public sealed record ActionRequest(Guid Id,StreamIdentity Identity,long Generati
 public sealed record ActionReceipt(Guid Id,string State,string? Detail,DateTimeOffset CreatedAt,DateTimeOffset ExpiresAt);
 public sealed record ActionPoll(string SessionId,string StreamId,long Sequence,string InterfaceName,string WindowKey);
 public sealed record ActionDelivery(Guid Id,long Generation,long Sequence,string InterfaceName,string WindowKey,
-    string Action,JsonElement Parameters);
+    string Action,JsonElement Parameters,DateTimeOffset ExpiresAt);
 public sealed record ActionReport(string SessionId,string StreamId,Guid Id,string State);
 
 public static class ActionCatalog

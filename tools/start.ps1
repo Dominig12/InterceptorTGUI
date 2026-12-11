@@ -10,7 +10,7 @@ function Unprotect-Key([string]$encrypted) {
     $secure = ConvertTo-SecureString $encrypted
     return ([System.Net.NetworkCredential]::new('', $secure)).Password
 }
-$names = @('Interceptor__IngestKey','Interceptor__ReadKey','Interceptor__AdminKey','Interceptor__ManagedSettings')
+$names = @('Interceptor__IngestKey','Interceptor__ReadKey','Interceptor__AdminKey','Interceptor__ManagedSettings','Interceptor__ActionKey')
 $previous = @{}
 foreach ($name in $names) { $previous[$name] = [Environment]::GetEnvironmentVariable($name,'Process') }
 try {
@@ -19,11 +19,17 @@ try {
     $env:Interceptor__AdminKey = Unprotect-Key $keys.admin
     $env:Interceptor__ManagedSettings = 'true'
     $config = Get-Content -Raw $settingsPath | ConvertFrom-Json
+    $env:Interceptor__ActionKey = $null
+    if ($config.actionsEnabled) {
+        $encrypted = Get-Content -LiteralPath (Join-Path $directory 'action-key.txt') -Raw
+        $env:Interceptor__ActionKey = Unprotect-Key $encrypted.Trim()
+    }
     Write-Host "Dashboard: http://127.0.0.1:$($config.port)/"
     if ($ShowKeys) {
         Write-Host "Read key: $env:Interceptor__ReadKey"
         Write-Host "Admin key: $env:Interceptor__AdminKey"
         Write-Host "Ingest key: $env:Interceptor__IngestKey"
+        if ($config.actionsEnabled) { Write-Host "Action key: $env:Interceptor__ActionKey" }
         return
     }
     $project = Join-Path $PSScriptRoot '../InterceptorTGUI.csproj'

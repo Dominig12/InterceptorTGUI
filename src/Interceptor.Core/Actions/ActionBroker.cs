@@ -114,7 +114,7 @@ public sealed class ActionBroker(StateStore store,bool enabled,string captureSou
             if(entry.Request.Generation!=s.Generation||d is null||!ActionCatalog.Available(s,d,entry.Request.Parameters))
             {Finish(entry,"rejected","Action is no longer available.");return null;}
             Finish(entry,"delivered");
-            return new(entry.Request.Id,s.Generation,s.Sequence,s.InterfaceName,s.WindowKey,entry.Request.Action,entry.Request.Parameters);
+            return new(entry.Request.Id,s.Generation,s.Sequence,s.InterfaceName,s.WindowKey,entry.Request.Action,entry.Request.Parameters,entry.Receipt.ExpiresAt);
         }
     }
     public bool Report(ActionReport report)

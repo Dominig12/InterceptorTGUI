@@ -111,6 +111,14 @@
       queue('update',snapshot());
     } catch (_) { /* Diagnostics must never interfere with TGUI. */ }
   };
+  var createActions = /*__INTERCEPTOR_ACTION_ADAPTER__*/null;
+  if (settings.actions && typeof createActions === 'function') {
+    createActions(settings,stream,function() {
+      if (!active || disabled || !cfg || cfg.status !== 2 || sentEpoch !== epoch ||
+          inFlight || pending || retryTimer) return null;
+      return {epoch:epoch,sequence:seq,name:cfg.interface,key:cfg.window.key,data:data};
+    });
+  }
   setInterval(function() {
     if (active && !pending && !inFlight && !retryTimer)
       queue(sentEpoch === epoch ? 'heartbeat' : 'reset',sentEpoch === epoch ? {} : snapshot());

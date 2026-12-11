@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace Interceptor.Core;
 
 public sealed record ManagedSettings(int Port, bool CacheEnabled, string[] AuthorizedInterfaces,
-    string[] EnabledInterfaces);
+    string[] EnabledInterfaces, bool ActionsEnabled = false);
 public sealed record SettingsUpdate(string Revision, int Port, bool CacheEnabled, string[] EnabledInterfaces);
 public sealed record SettingsDocument(string Revision, ManagedSettings Settings);
 public sealed record SettingsWriteResult(string Outcome, SettingsDocument? Document = null, string? Detail = null);
@@ -87,7 +87,7 @@ public sealed class ManagedSettingsStore(string path, InterfaceRegistry registry
     }
 
     public static bool Same(ManagedSettings a, ManagedSettings b) =>
-        a.Port == b.Port && a.CacheEnabled == b.CacheEnabled &&
+        a.Port == b.Port && a.CacheEnabled == b.CacheEnabled && a.ActionsEnabled == b.ActionsEnabled &&
         a.AuthorizedInterfaces.ToHashSet(StringComparer.Ordinal).SetEquals(b.AuthorizedInterfaces) &&
         a.EnabledInterfaces.ToHashSet(StringComparer.Ordinal).SetEquals(b.EnabledInterfaces);
 }
