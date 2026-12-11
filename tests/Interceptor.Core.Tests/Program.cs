@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Interceptor.Core;
+using Interceptor.Core.Actions;
 using Interceptor.Core.Datasets;
 using Interceptor.Core.Recording;
 using Interceptor.Core.Modules;
@@ -263,6 +264,36 @@ var experimentorData=normalizers.Single(n=>n.Module=="research"&&n.Name=="experi
     JsonDocument.Parse("""{"linked_console":1,"loaded_item":"Demo","loaded_item_ref":"ref","boost_data":[{"name":"Demo","points":null,"status":"available"}]}""").RootElement);
 Check(!experimentorData.TryGetProperty("loadedItemRef",out _)&&
     experimentorData.GetProperty("boosts")[0].GetProperty("points").ValueKind==JsonValueKind.Null,"experimentor no action references");
+var actionState=new StateStore(new TguiProtocol(),["Telesci"]);
+var actionIdentity=new StreamIdentity("capture-test","instance-session","telepad");
+var actionPayload=JsonSerializer.SerializeToElement(new{
+    config=new{@interface="Telesci",status=2,window=new{key="telepad-1"}},
+    data=new{telepad=1,inserted_gps=1,rotation=12,angle=45,z_coord=5,crystals=4,
+        power_possible=new[]{new[]{5,2},new[]{10,1},new[]{100,0}},temp_msg=new[]{"Ready"}}
+});
+Check(actionState.Apply(new(actionIdentity.SourceId,actionIdentity.SessionId,actionIdentity.StreamId,1,"reset",actionPayload)).Outcome=="accepted","telepad state accepted");
+var actions=new ActionBroker(actionState,true,"capture-test","instance-",["Telesci"]);
+var actionPoll=new ActionPoll(actionIdentity.SessionId,actionIdentity.StreamId,1,"Telesci","telepad-1");
+var actionRequest=new ActionRequest(Guid.NewGuid(),actionIdentity,1,"setRotation",JsonSerializer.SerializeToElement(new{@ref=90}));
+Check(actions.Submit(actionRequest).State=="rejected","no listener prevents write");
+Check(actions.Poll(actionPoll) is null&&actions.Targets().Single().Identity==actionIdentity,"live listener discovery");
+Check(actions.Submit(actionRequest with{Action="unlisted"}).State=="rejected","unknown command rejected");
+Check(actions.Submit(actionRequest with{Parameters=JsonSerializer.SerializeToElement(new{@ref=901})}).State=="rejected","bearing range enforced");
+Check(actions.Submit(actionRequest with{Action="set_power",Parameters=JsonSerializer.SerializeToElement(new{power=100})}).State=="rejected","unavailable power rejected");
+Check(actions.Submit(actionRequest with{Generation=2}).State=="rejected","generation mismatch rejected");
+Check(actions.Submit(actionRequest).State=="queued"&&actions.Submit(actionRequest).State=="queued","stable command ID deduplicates");
+var actionDelivery=actions.Poll(actionPoll);
+Check(actionDelivery?.Id==actionRequest.Id&&actions.Poll(actionPoll) is null,"one delivery, no redelivery");
+Check(!actions.Report(new("other",actionIdentity.StreamId,actionRequest.Id,"dispatched")),"receipt scoped to listener");
+Check(actions.Report(new(actionIdentity.SessionId,actionIdentity.StreamId,actionRequest.Id,"dispatched"))&&
+    actions.Get(actionRequest.Id)?.State=="dispatched","delivery report is not game acceptance");
+Check(actions.Submit(actionRequest).State=="dispatched","duplicate ID returns previous result");
+var pendingAction=actionRequest with{Id=Guid.NewGuid()};
+Check(actions.Submit(pendingAction).State=="queued","second command after completion");
+actionState.Apply(new(actionIdentity.SourceId,actionIdentity.SessionId,actionIdentity.StreamId,2,"close",JsonSerializer.SerializeToElement(new{})));
+Check(actions.Get(pendingAction.Id)?.State=="expired"&&actions.Poll(actionPoll) is null,"close invalidates queued command");
+var tel=normalizers.Single(n=>n.Module=="research"&&n.Name=="telescience").Normalize(actionPayload.GetProperty("data"));
+Check(tel.GetProperty("bearingDegrees").GetDouble()==12&&tel.GetProperty("powerOptions").GetArrayLength()==3,"Telescience normalized values");
 Console.WriteLine("All contract checks passed.");
 
 sealed class CaptureTestClock : TimeProvider

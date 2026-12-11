@@ -37,4 +37,27 @@ public static class ServiceCollectionExtensions
             .RedactLoggedHeaders(new[] { "Authorization" })
             .AddTypedClient<InterceptorClient>((http, _) => new InterceptorClient(http, readKey));
     }
+    public static IHttpClientBuilder AddInterceptorActionClient(this IServiceCollection services,
+        Uri baseAddress,string actionKey)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentNullException.ThrowIfNull(baseAddress);
+        ArgumentException.ThrowIfNullOrWhiteSpace(actionKey);
+        if (!baseAddress.IsAbsoluteUri || !baseAddress.IsLoopback ||
+            baseAddress.Scheme != Uri.UriSchemeHttp && baseAddress.Scheme != Uri.UriSchemeHttps ||
+            baseAddress.UserInfo.Length != 0 || baseAddress.AbsolutePath != "/" ||
+            baseAddress.Query.Length != 0 || baseAddress.Fragment.Length != 0)
+            throw new ArgumentException("Expected a loopback service origin.", nameof(baseAddress));
+        return services.AddHttpClient("InterceptorTGUI.Actions",http=>
+            {
+                http.BaseAddress=baseAddress;
+                http.Timeout=TimeSpan.FromSeconds(10);
+            })
+            .ConfigurePrimaryHttpMessageHandler(()=>new HttpClientHandler
+            {
+                AllowAutoRedirect=false,UseProxy=false,UseCookies=false
+            })
+            .RedactLoggedHeaders(new[]{"Authorization"})
+            .AddTypedClient<InterceptorActionClient>((http,_)=>new InterceptorActionClient(http,actionKey));
+    }
 }

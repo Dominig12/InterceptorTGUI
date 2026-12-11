@@ -239,3 +239,7 @@ The SDK and its Core dependency can now be packed as NuGet packages. An optional
 ## Automatic releases and updates
 
 Each push to master now triggers Publish SDK and Windows release. The common version is derived from major.minor in .github/release-version-prefix.txt, workflow run number with a fixed preview.1 suffix. The Windows x64 self-contained ZIP includes the host, recorder, setup/start/tray/update scripts, replay fixtures, SDK documentation and all three matching NuGet packages. GET /api/v1/health reports the running binary's release version. Tests must pass before publishing to NuGet.org (Trusted Publishing, skipping existing package versions) and then GitHub Releases. Releases are marked prerelease while the product is in preview. Standalone Build and verify and PR jobs produce CI artifacts only. See [SDK documentation](docs/SDK.md) and [update guide](docs/UPDATES.md).
+
+## Optional input API
+
+Telescience (Telesci) is available as research/telescience. Explicitly enabled installations can submit bounded, allowlisted commands to an interactive visible TGUI window via a distinct ActionKey and InterceptorActionClient. See [action API and SDK](docs/ACTIONS.md). Existing installations remain read-only by default. Replay remains read-only. Receipt dispatch is not confirmation from the game server.

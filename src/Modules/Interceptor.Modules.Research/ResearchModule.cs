@@ -72,5 +72,5 @@ public sealed class ResearchModule : IInterceptorModule
         ArrayOf(Get(d,"power_possible"),p=>p.ValueKind==JsonValueKind.Array&&p.GetArrayLength()==2&&
             Integer(p[0]) is int power&&Integer(p[1]) is int state&&state is >=0 and <=2
             ? new TelepadPowerOption(power,state) : null)?.OfType<TelepadPowerOption>().ToArray(),
-        ArrayOf(Get(d,"temp_msg"),Text),ArrayOf(Get(d,"last_tele_data"),Text));
+        ArrayOf(Get(d,"temp_msg"),p=>Text(p)),ArrayOf(Get(d,"last_tele_data"),p=>Text(p)));
 }

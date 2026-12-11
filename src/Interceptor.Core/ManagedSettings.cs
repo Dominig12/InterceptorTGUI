@@ -36,6 +36,7 @@ public sealed class ManagedSettingsStore(string path, InterfaceRegistry registry
 
     public string? Validate(ManagedSettings settings)
     {
+        if (settings.ActionsEnabled && !settings.CacheEnabled) return "Actions require cache capture.";
         if (settings.Port is < 1024 or > 65535) return "Port must be between 1024 and 65535.";
         if (settings.AuthorizedInterfaces is null || settings.EnabledInterfaces is null ||
             settings.AuthorizedInterfaces.Length > 128 || settings.EnabledInterfaces.Length > 128)
