@@ -11,7 +11,10 @@ public static class ServiceCollectionExtensions
     /// Use a CancellationToken for every operation, especially streaming subscriptions.
     /// </summary>
     public static IHttpClientBuilder AddInterceptorClient(this IServiceCollection services,
-        Uri baseAddress, string readKey, string? actionKey = null)
+        Uri baseAddress, string readKey) => AddInterceptorClient(services, baseAddress, readKey, null);
+
+    public static IHttpClientBuilder AddInterceptorClient(this IServiceCollection services,
+        Uri baseAddress, string readKey, string? actionKey)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(baseAddress);
@@ -27,7 +30,7 @@ public static class ServiceCollectionExtensions
             baseAddress.Query.Length != 0 || baseAddress.Fragment.Length != 0)
             throw new ArgumentException("Expected a loopback service origin.", nameof(baseAddress));
 
-        return services.AddHttpClient("InterceptorTGUI.Client", http =>
+        return services.AddHttpClient("InterceptorTGUI.ReadOnly", http =>
             {
                 http.BaseAddress = baseAddress;
                 // SSE is long-lived. Callers control deadlines and cancellation.

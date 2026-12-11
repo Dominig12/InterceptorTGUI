@@ -100,7 +100,7 @@ Check(await actionWatch.MoveNextAsync()&&actionWatch.Current.Kind=="reset","unif
 var receipt=await unified.SetElevationAsync(actionTarget,60,actionCt.Token);
 Check(receipt.State=="queued","typed action submission");
 receipt=await actionClient.WaitAsync(receipt,actionCt.Token);
-Check(receipt.State=="dispatched"&&actionHandler.Posts==1,"action receipt streamed without duplicate submission");
+Check(receipt.State=="dispatched"&&actionHandler.Posts==1&&actionHandler.ReceiptGets==0,"action receipt streamed without duplicate submission");
 Console.WriteLine("SDK checks passed.");
 
 sealed class DemoHandler(InterfaceSnapshot snapshot) : HttpMessageHandler
@@ -139,6 +139,7 @@ sealed class ActionDemoHandler : HttpMessageHandler
 {
     private ActionReceipt? receipt;
     public int Posts {get;private set;}
+    public int ReceiptGets {get;private set;}
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
     {
         if(request.RequestUri?.AbsolutePath=="/api/v1/state-feed")
@@ -163,7 +164,10 @@ sealed class ActionDemoHandler : HttpMessageHandler
             return new(HttpStatusCode.OK){Content=new StringContent("data: "+JsonSerializer.Serialize(receipt with{State="dispatched"},json)+"\n\n",Encoding.UTF8,"text/event-stream")};
         }
         if(receipt is not null&&request.Method==HttpMethod.Get&&request.RequestUri?.AbsolutePath=="/api/v1/actions/"+receipt.Id.ToString("D"))
+        {
+            ReceiptGets++;
             return new(HttpStatusCode.OK){Content=JsonContent.Create(receipt with{State="dispatched"})};
+        }
         throw new Exception("Unexpected action route");
     }
 }

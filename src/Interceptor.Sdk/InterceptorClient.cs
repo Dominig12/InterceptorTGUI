@@ -16,7 +16,9 @@ public sealed class InterceptorClient
     public InterceptorActionClient Actions => actions ??
         throw new InvalidOperationException("An ActionKey must be configured to use actions.");
 
-    public InterceptorClient(HttpClient http, string readKey, string? actionKey = null)
+    public InterceptorClient(HttpClient http, string readKey) : this(http, readKey, null) { }
+
+    public InterceptorClient(HttpClient http, string readKey, string? actionKey)
     {
         ArgumentNullException.ThrowIfNull(http);
         ArgumentException.ThrowIfNullOrWhiteSpace(readKey);

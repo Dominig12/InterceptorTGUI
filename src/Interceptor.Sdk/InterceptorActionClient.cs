@@ -35,24 +35,30 @@ public sealed class InterceptorActionClient
     public async Task<ActionDefinition[]> GetCatalogAsync(CancellationToken ct=default)
     {
         using var request=Request(HttpMethod.Get,"/api/v1/actions/catalog");
-        using var response=await http.SendAsync(request,ct);
+        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(10));
+        using var response=await http.SendAsync(request,deadline.Token);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<ActionDefinition[]>(cancellationToken:ct)??[];
+        return await response.Content.ReadFromJsonAsync<ActionDefinition[]>(cancellationToken:deadline.Token)??[];
     }
     public async Task<ActionTarget[]> GetTargetsAsync(CancellationToken ct=default)
     {
         using var request=Request(HttpMethod.Get,"/api/v1/actions/targets");
-        using var response=await http.SendAsync(request,ct);
+        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(10));
+        using var response=await http.SendAsync(request,deadline.Token);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<ActionTarget[]>(cancellationToken:ct)??[];
+        return await response.Content.ReadFromJsonAsync<ActionTarget[]>(cancellationToken:deadline.Token)??[];
     }
     public async Task<ActionReceipt> SubmitAsync(ActionRequest command,CancellationToken ct=default)
     {
         using var request=Request(HttpMethod.Post,"/api/v1/actions");
         request.Content=JsonContent.Create(command);
-        using var response=await http.SendAsync(request,ct);
+        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(10));
+        using var response=await http.SendAsync(request,deadline.Token);
         if(response.StatusCode!=HttpStatusCode.Conflict)response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<ActionReceipt>(cancellationToken:ct)
+        return await response.Content.ReadFromJsonAsync<ActionReceipt>(cancellationToken:deadline.Token)
             ??throw new JsonException("Missing action receipt.");
     }
     public Task<ActionReceipt> SubmitAsync(ActionTarget target,string action,object? parameters=null,
@@ -63,10 +69,12 @@ public sealed class InterceptorActionClient
     public async Task<ActionReceipt?> GetAsync(Guid id,CancellationToken ct=default)
     {
         using var request=Request(HttpMethod.Get,"/api/v1/actions/"+id.ToString("D"));
-        using var response=await http.SendAsync(request,ct);
+        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(10));
+        using var response=await http.SendAsync(request,deadline.Token);
         if(response.StatusCode==HttpStatusCode.NotFound)return null;
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<ActionReceipt>(cancellationToken:ct)
+        return await response.Content.ReadFromJsonAsync<ActionReceipt>(cancellationToken:deadline.Token)
             ??throw new JsonException("Missing action receipt.");
     }
     public async IAsyncEnumerable<ActionReceipt> WatchAsync(Guid id,
