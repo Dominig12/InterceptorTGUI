@@ -4,7 +4,7 @@ Read-only typed client for an independently running InterceptorTGUI host. Target
 
 ## Installation from CI or a local feed
 
-Download the `InterceptorTGUI-NuGet` artifact from a successful GitHub Actions run. Extract all .nupkg files into a directory. The packages are not published to nuget.org. Use the actual version in the filenames (the CI version is 0.1.0-preview.<run-id>.<attempt>).
+Download the `InterceptorTGUI-NuGet` artifact from a successful GitHub Actions run. Extract all .nupkg files into a directory. CI artifacts remain available independently of registry publication. Use the actual version in the filenames (the CI version is 0.1.0-preview.<run-id>.<attempt>).
 
 ```powershell
 dotnet nuget add source "C:\NuGet\InterceptorTGUI" --name InterceptorLocal
@@ -71,3 +71,28 @@ await foreach (var view in client.WatchDatasetCacheAsync(DatasetKeys.Techweb, st
 WatchDatasetCacheAsync handles transient reconnects and baseline synchronization. Use each complete view to replace the application state, including empty views and removals. Unknown values are null. Several windows can represent the same network; do not sum them automatically. The source only provides explicitly enabled, authorized open-interface data. Use the server's /api/v1/datasets and /api/v1/openapi.json endpoints for discovery.
 
 Package IDs: InterceptorTGUI.Sdk, InterceptorTGUI.Core, InterceptorTGUI.Sdk.DependencyInjection. Namespaces remain Interceptor.Sdk and Interceptor.Core.Datasets. Unity and older .NET targets are not supported by these packages; use HTTP/SSE directly.
+
+## Registry publication
+
+The Publish SDK workflow builds and verifies the explicit release version in `.github/sdk-release-version.txt`. A push changing that file on master publishes to GitHub Packages. Alternatively, run Publish SDK manually from master and select github or nuget.org. The three release packages share one version; ordinary CI builds remain separate prerelease artifacts. Publishing uses immutable versions, without silently skipping duplicates. If publication fails partway through, inspect the published versions and use a new version for a fresh complete release.
+
+### GitHub Packages
+
+The workflow authenticates with its repository GITHUB_TOKEN (packages: write). New packages may be private by default. In the account's Packages settings, review visibility and grant consuming repositories access where necessary. To restore locally, create a classic GitHub PAT with read:packages and the required package access. Never commit it.
+
+```powershell
+dotnet nuget add source "https://nuget.pkg.github.com/Dominig12/index.json" --name InterceptorGitHub --username YOUR_GITHUB_USERNAME --password $env:GITHUB_PACKAGES_TOKEN
+dotnet add package InterceptorTGUI.Sdk --version 0.1.0-preview.1
+```
+
+On Windows the NuGet CLI can encrypt stored credentials for the current machine/account. On other platforms use an appropriate credential provider or environment-backed NuGet configuration. Keep nuget.org enabled for standard Microsoft dependencies; source mapping for InterceptorTGUI.* is recommended. GitHub's NuGet registry requires authentication even for public packages.
+
+### NuGet.org
+
+Review ownership of the package IDs, the project's license/redistribution terms, and create a scoped NuGet.org push API key for the three InterceptorTGUI package IDs. Store it as the repository Actions secret NUGET_API_KEY. Run Publish SDK with registry nuget.org on master. No personal token is needed in source code. After successful indexing:
+
+```powershell
+dotnet add package InterceptorTGUI.Sdk --version 0.1.0-preview.1
+```
+
+The version and registry must actually be published before installation is possible. Public visibility and NuGet.org account/secrets are owner-controlled; the workflow does not modify account settings or assign a license.

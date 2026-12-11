@@ -1,0 +1,121 @@
+name: Publish SDK
+on:
+  push:
+    branches: [master]
+    paths:
+      - '.github/sdk-release-version.txt'
+  workflow_dispatch:
+    inputs:
+      registry:
+        description: 'Target package registry'
+        type: choice
+        options:
+          - github
+          - nuget.org
+        default: github
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: sdk-publication
+  cancel-in-progress: false
+
+jobs:
+  verify-and-pack:
+    if: github.repository == 'Dominig12/InterceptorTGUI' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.value }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Read explicit release version
+        id: version
+        shell: bash
+        run: |
+          version="$(cat .github/sdk-release-version.txt)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z]+([.-][0-9A-Za-z]+)*)?$ ]]; then
+            echo "Invalid SDK release version" >&2
+            exit 1
+          fi
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+      - name: Verify contracts and SDK
+        run: |
+          dotnet run --project tests/Interceptor.Core.Tests -c Release
+          dotnet run --project tests/Interceptor.Sdk.Tests -c Release
+      - name: Build and verify release packages
+        env:
+          SDK_VERSION: ${{ steps.version.outputs.value }}
+        shell: bash
+        run: |
+          for project in Interceptor.Core Interceptor.Sdk Interceptor.Sdk.DependencyInjection; do
+            dotnet pack "src/$project/$project.csproj" -c Release -o release-packages "-p:Version=$SDK_VERSION" "-p:PackageVersion=$SDK_VERSION" -p:ContinuousIntegrationBuild=true
+          done
+          python3 tests/nuget-package.test.py release-packages "$SDK_VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdk-release-packages
+          path: release-packages/*.nupkg
+          if-no-files-found: error
+
+  publish:
+    needs: verify-and-pack
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      SDK_VERSION: ${{ needs.verify-and-pack.outputs.version }}
+      TARGET_REGISTRY: ${{ inputs.registry || 'github' }}
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: sdk-release-packages
+          path: release-packages
+      - name: Publish to GitHub Packages
+        if: env.TARGET_REGISTRY == 'github'
+        env:
+          PACKAGE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          # Use a temporary NuGet config so credentials never enter the repository.
+          config="$RUNNER_TEMP/interceptor-publish.config"
+          trap 'rm -f "$config"' EXIT
+          printf '<configuration><packageSources><clear /></packageSources></configuration>\n' > "$config"
+          dotnet nuget add source "https://nuget.pkg.github.com/Dominig12/index.json" \
+            --name github --username "$GITHUB_ACTOR" --password "$PACKAGE_TOKEN" \
+            --store-password-in-clear-text --configfile "$config"
+          for id in InterceptorTGUI.Core InterceptorTGUI.Sdk InterceptorTGUI.Sdk.DependencyInjection; do
+            dotnet nuget push "release-packages/$id.$SDK_VERSION.nupkg" \
+              --source github --api-key "$PACKAGE_TOKEN" --configfile "$config"
+          done
+      - name: Publish to nuget.org
+        if: env.TARGET_REGISTRY == 'nuget.org'
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        shell: bash
+        run: |
+          if [[ -z "$NUGET_API_KEY" ]]; then
+            echo "Configure the NUGET_API_KEY repository secret before publishing." >&2
+            exit 1
+          fi
+          for id in InterceptorTGUI.Core InterceptorTGUI.Sdk InterceptorTGUI.Sdk.DependencyInjection; do
+            dotnet nuget push "release-packages/$id.$SDK_VERSION.nupkg" \
+              --source "https://api.nuget.org/v3/index.json" --api-key "$NUGET_API_KEY"
+          done
+      - name: Publication summary
+        shell: bash
+        run: |
+          {
+            echo "## SDK publication"
+            echo "Registry: $TARGET_REGISTRY"
+            echo "Version: $SDK_VERSION"
+            echo "Packages: InterceptorTGUI.Core, InterceptorTGUI.Sdk, InterceptorTGUI.Sdk.DependencyInjection"
+          } >> "$GITHUB_STEP_SUMMARY"
