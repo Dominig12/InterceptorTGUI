@@ -134,3 +134,21 @@ await foreach (var frame in client.SubscribeDatasetAsync<PowerReading>("engineer
 ```
 
 The dataset feed is filtered, so global revision numbers need not be contiguous. A reset/snapshot/ready sequence is the baseline; upsert and remove follow. Remove is emitted when a previously visible instance closes, suspends, becomes desynchronized, or changes dataset family. On disconnect discard the cached baseline and reconnect. This SDK method is a single connection, not the automatic reconnect wrapper used for the generic state feed. Normalizers are registered by module/name through IDatasetNormalizer; adding a model requires a registry definition and updating its OpenAPI schema and tests.
+
+### Typed dataset subscriptions and dashboard
+
+Use the built-in typed keys to avoid mismatching a CLR type and dataset family:
+
+```csharp
+var current = await client.GetDatasetAsync(DatasetKeys.Gps, cancellationToken);
+await foreach (var view in client.WatchDatasetCacheAsync(DatasetKeys.Gps, cancellationToken))
+{
+    if (!view.IsSynchronized) continue; // the cache is invalid during reconnect
+    foreach (var record in view.Records)
+        Console.WriteLine(record.Value.Position);
+}
+```
+
+`WatchDatasetAsync` reconnects on transient HTTP/network failures and emits a client-local disconnected frame. `DatasetCache<T>` atomically publishes the initial baseline, validates family/version and strictly increasing (not necessarily contiguous) live revisions, handles removals, and clears on malformed sequences or disconnect. Returned DTOs are detached copies so mutating an array cannot corrupt the cache. `WatchDatasetCacheAsync` combines these primitives; it emits views on reset, ready, live updates and disconnect, not on each baseline snapshot. Malformed protocol/schema errors are surfaced to callers. The single-connection `SubscribeDatasetAsync` remains unchanged.
+
+The Datasets dashboard view discovers available families, subscribes to one at a time, lists active instances, shows normalized values and provenance, and supports searching and copying a selected record. It releases its extra subscription when leaving the view or disconnecting. No change to source permissions, capture configuration, or server dataset contract. Test with `node --test tests/dataset-model.test.cjs` and the SDK executable checks.

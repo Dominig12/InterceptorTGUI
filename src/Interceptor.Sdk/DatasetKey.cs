@@ -1,0 +1,16 @@
+using Interceptor.Core.Datasets;
+
+namespace Interceptor.Sdk;
+
+/// <summary>A versioned dataset family and its expected CLR value type.</summary>
+public sealed record DatasetKey<T>(string Module,string Name,int SchemaVersion=1);
+
+public static class DatasetKeys
+{
+    public static DatasetKey<GpsReading> Gps { get; } = new("navigation","gps");
+    public static DatasetKey<CrewManifest> Manifest { get; } = new("personnel","manifest");
+    public static DatasetKey<PowerReading> Power { get; } = new("engineering","power");
+    public static DatasetKey<SupermatterReading> Supermatter { get; } = new("engineering","supermatter");
+    public static DatasetKey<AtmosphereReading> Atmosphere { get; } = new("atmospherics","scan");
+    public static DatasetKey<AtmosAlerts> AtmosAlerts { get; } = new("atmospherics","alerts");
+}

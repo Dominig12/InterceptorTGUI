@@ -26,3 +26,5 @@ jobs:
       - run: node --check Host/Dashboard/app.js
       - run: node --test tests/dashboard.test.cjs
       - run: node --check Host/Dashboard/settings.js
+      - run: node --check Host/Dashboard/datasets.js
+      - run: node --test tests/dataset-model.test.cjs

@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Interceptor.Core;
+using Interceptor.Core.Datasets;
 using Interceptor.Sdk;
 
 static void Check(bool value, string label)
@@ -43,6 +44,46 @@ foreach (var expected in new[] {"reset","snapshot","ready","disconnected","reset
     cache.Apply(watch.Current);
 }
 Check(handler.Calls == 2 && cache.Read().IsSynchronized,"reconnect replaces baseline");
+var family=DatasetKeys.Gps;
+var dc=new DatasetCache<GpsReading>(family);
+var reading=new GpsReading("test",null,new Coordinates(1,2,3),true,null,null,[new GpsSignal("a",null,null)]);
+var record=new DatasetRecord<GpsReading>(family.Module,family.Name,1,id,1,3,DateTimeOffset.UtcNow,reading);
+dc.Apply(new("reset",5));dc.Apply(new("snapshot",3,record));
+Check(!dc.Read().IsSynchronized&&dc.Read().Records.Count==0,"dataset baseline hidden");
+dc.Apply(new("ready",5));
+Check(dc.Read().IsSynchronized&&dc.Read().Records.Count==1,"dataset baseline published");
+reading.Signals![0]=new GpsSignal("mutated input",null,null);
+dc.Read().Records[0].Value.Signals![0]=new GpsSignal("mutated output",null,null);
+Check(dc.Read().Records[0].Value.Signals![0].Tag=="a","dataset cache isolates mutable DTOs");
+dc.Apply(new("upsert",9,record with { Revision=9 }));
+Check(dc.Read().Revision==9,"filtered revision gaps accepted");
+dc.Apply(new("remove",12,Identity:id));
+Check(dc.Read().Records.Count==0,"dataset removal");
+try
+{
+    dc.Apply(new("upsert",11,record with { Revision=11 }));
+    throw new Exception("Regressing revision accepted");
+}
+catch(InvalidDataException){}
+Check(!dc.Read().IsSynchronized,"invalid dataset clears cache");
+dc.Apply(new("reset",3));
+try
+{
+    dc.Apply(new("snapshot",3,record with { SchemaVersion=2 }));
+    throw new Exception("Wrong schema accepted");
+}
+catch(InvalidDataException){}
+Check(!dc.Read().IsSynchronized,"schema mismatch rejected");
+using var datasetHandler=new DatasetDemoHandler(record);
+using var datasetHttp=new HttpClient(datasetHandler){BaseAddress=new Uri("http://127.0.0.1:5000")};
+var datasetClient=new InterceptorClient(datasetHttp,"read-test");
+using var datasetCt=new CancellationTokenSource(TimeSpan.FromSeconds(5));
+await using var dw=datasetClient.WatchDatasetCacheAsync(family,datasetCt.Token).GetAsyncEnumerator();
+Check(await dw.MoveNextAsync()&&!dw.Current.IsSynchronized,"dataset watch reset");
+Check(await dw.MoveNextAsync()&&dw.Current.IsSynchronized,"dataset watch ready");
+Check(await dw.MoveNextAsync()&&!dw.Current.IsSynchronized,"dataset watch disconnect");
+Check(await dw.MoveNextAsync()&&!dw.Current.IsSynchronized,"dataset watch reconnect reset");
+Check(await dw.MoveNextAsync()&&dw.Current.IsSynchronized&&datasetHandler.Calls==2,"dataset watch resynchronized");
 Console.WriteLine("SDK checks passed.");
 
 sealed class DemoHandler(InterfaceSnapshot snapshot) : HttpMessageHandler
@@ -58,5 +99,21 @@ sealed class DemoHandler(InterfaceSnapshot snapshot) : HttpMessageHandler
         var body = string.Concat(frames.Select(x => "data: " + JsonSerializer.Serialize(x,options) + "\n\n"));
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
         { Content = new StringContent(body,Encoding.UTF8,"text/event-stream") });
+    }
+}
+
+sealed class DatasetDemoHandler(DatasetRecord<GpsReading> snapshot):HttpMessageHandler
+{
+    public int Calls {get;private set;}
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
+    {
+        if(request.RequestUri?.AbsolutePath!="/api/v1/datasets/navigation/gps/feed"||
+            request.Headers.Authorization?.Parameter!="read-test")throw new Exception("Wrong dataset request");
+        Calls++;
+        var frames=new DatasetFeedFrame<GpsReading>[] {new("reset",5),new("snapshot",3,snapshot),new("ready",5)};
+        var options=new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var body=string.Concat(frames.Select(x=>"data: "+JsonSerializer.Serialize(x,options)+"\n\n"));
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {Content=new StringContent(body,Encoding.UTF8,"text/event-stream")});
     }
 }

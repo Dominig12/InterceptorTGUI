@@ -17,7 +17,7 @@
   function stop(){
     ++runId;controller?.abort();controller=null;key='';$('key').value='';model.clear();
     selected=null;revisionChoice='live';catalog=[];treeOpen.clear();knownGroups.clear();treeSignature='';
-    $('metrics').replaceChildren();$('diagnostics-json').textContent='';$('catalog-list').replaceChildren();clearSourceHealth();
+    $('metrics').replaceChildren();$('diagnostics-json').textContent='';$('catalog-list').replaceChildren();clearSourceHealth();window.DatasetInspector.stop();
     setControls(false);status('Disconnected','');error('');schedule();
   }
   function sleep(ms,signal){
@@ -44,7 +44,7 @@
           if(my!==runId)return;
           if(frame.kind==='reset'){revisionChoice='live';selected=null;}
           model.apply(frame);
-          if(frame.kind==='ready'){status('Connected','connected');error('');delay=250;if(view!=='inspector')refreshView();}
+          if(frame.kind==='ready'){status('Connected','connected');error('');delay=250;if(view==='datasets')window.DatasetInspector.start(request);else if(view!=='inspector')refreshView();}
           schedule();
         });
         try{
@@ -58,7 +58,7 @@
       }catch(e){
         if(my!==runId||signal.aborted)return;
         model.clear();selected=null;revisionChoice='live';catalog=[];
-        $('metrics').replaceChildren();$('diagnostics-json').textContent='';$('catalog-list').replaceChildren();clearSourceHealth();
+        $('metrics').replaceChildren();$('diagnostics-json').textContent='';$('catalog-list').replaceChildren();clearSourceHealth();window.DatasetInspector.stop();
         status('Reconnecting','error');error(e.message+' — reconnecting automatically.');schedule();
         await sleep(delay,signal);delay=Math.min(8000,delay*2);
       }
@@ -195,7 +195,7 @@
   }
   let refreshPending=false;
   async function refreshView(){
-    if(!controller||!model.ready||refreshPending||view==='inspector'||view==='settings')return;
+    if(!controller||!model.ready||refreshPending||view==='inspector'||view==='settings'||view==='datasets')return;
     refreshPending=true;const my=runId,which=view,signal=controller.signal;
     try{
       if(which==='catalog'){
@@ -226,8 +226,9 @@
   });
   document.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>{
     view=button.dataset.view;
+    if(view==='datasets'&&model.ready)window.DatasetInspector.start(request);else window.DatasetInspector.stop();
     document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
-    for(const name of ['inspector','catalog','sources','diagnostics','settings'])$(name).hidden=name!==view;
+    for(const name of ['inspector','datasets','catalog','sources','diagnostics','settings'])$(name).hidden=name!==view;
     schedule();refreshView();
   }));
   $('catalog-search').addEventListener('input',renderCatalog);

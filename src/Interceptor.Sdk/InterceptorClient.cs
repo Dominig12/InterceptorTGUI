@@ -79,6 +79,61 @@ public sealed class InterceptorClient
                     ?? throw new JsonException("Invalid dataset frame");
     }
 
+    public async Task<DatasetRecord<T>[]> GetDatasetAsync<T>(DatasetKey<T> dataset,CancellationToken ct=default)
+    {
+        var records=await GetDatasetAsync<T>(dataset.Module,dataset.Name,ct);
+        if(records.Any(r=>r.Module!=dataset.Module||r.Name!=dataset.Name||r.SchemaVersion!=dataset.SchemaVersion||r.Value is null))
+            throw new InvalidDataException("Unexpected dataset schema.");
+        return records;
+    }
+
+    /// <summary>Reconnects on transient transport failures. A disconnected frame invalidates
+    /// the cache. Authentication errors and malformed data are not silently retried.</summary>
+    public async IAsyncEnumerable<DatasetFeedFrame<T>> WatchDatasetAsync<T>(string module,string name,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct=default)
+    {
+        var delay=TimeSpan.FromMilliseconds(250);
+        while(true)
+        {
+            ct.ThrowIfCancellationRequested();
+            await using(var reader=SubscribeDatasetAsync<T>(module,name,ct).GetAsyncEnumerator(ct))
+            {
+                while(true)
+                {
+                    bool next;
+                    try { next=await reader.MoveNextAsync(); }
+                    catch(HttpRequestException ex) when(IsTransient(ex)){break;}
+                    catch(IOException){break;}
+                    catch(OperationCanceledException) when(!ct.IsCancellationRequested){break;}
+                    if(!next)break;
+                    var frame=reader.Current;
+                    if(frame.Kind=="ready")delay=TimeSpan.FromMilliseconds(250);
+                    yield return frame;
+                }
+            }
+            ct.ThrowIfCancellationRequested();
+            yield return new("disconnected",0);
+            await Task.Delay(delay,ct);
+            delay=TimeSpan.FromMilliseconds(Math.Min(8000,delay.TotalMilliseconds*2));
+        }
+    }
+
+    public IAsyncEnumerable<DatasetFeedFrame<T>> WatchDatasetAsync<T>(DatasetKey<T> dataset,CancellationToken ct=default)
+        =>WatchDatasetAsync<T>(dataset.Module,dataset.Name,ct);
+
+    /// <summary>Automatic synchronization for one typed family. The returned view is
+    /// invalidated on disconnect, and published only after a complete baseline.</summary>
+    public async IAsyncEnumerable<DatasetCacheView<T>> WatchDatasetCacheAsync<T>(DatasetKey<T> dataset,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct=default)
+    {
+        var cache=new DatasetCache<T>(dataset);
+        await foreach(var frame in WatchDatasetAsync(dataset,ct))
+        {
+            cache.Apply(frame);
+            if(frame.Kind!="snapshot")yield return cache.Read();
+        }
+    }
+
     public async Task<Dataset[]> GetDatasetsAsync(string module, CancellationToken ct = default)
     {
         using var request = Request("/api/v1/modules/" + Uri.EscapeDataString(module) + "/datasets");

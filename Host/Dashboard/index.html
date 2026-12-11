@@ -6,6 +6,8 @@
 <title>InterceptorTGUI — Interface Inspector</title>
 <link rel="stylesheet" href="/dashboard/style.css">
 <script defer src="/dashboard/model.js"></script>
+<script defer src="/dashboard/dataset-model.js"></script>
+<script defer src="/dashboard/datasets.js"></script>
 <script defer src="/dashboard/app.js"></script>
 <script defer src="/dashboard/settings.js"></script>
 </head>
@@ -22,6 +24,7 @@
 <div id="error" class="notice" role="alert" hidden></div>
 <nav class="nav" aria-label="Dashboard views">
   <button data-view="inspector" aria-pressed="true">Inspector</button>
+  <button data-view="datasets" aria-pressed="false">Datasets</button>
   <button data-view="catalog" aria-pressed="false">Catalog</button>
   <button data-view="sources" aria-pressed="false">Source health</button>
   <button data-view="diagnostics" aria-pressed="false">Diagnostics</button>
@@ -51,6 +54,15 @@
     <p id="history-note" class="muted">Revision history is kept in this browser session only.</p>
     <div id="json" class="json" aria-label="JSON inspector"><p class="empty">No interface selected.</p></div>
   </article>
+</section>
+<section id="datasets" class="panel" hidden>
+  <div class="detail-head"><div><h2>Normalized datasets</h2><p id="dataset-description" class="muted">Select a normalized dataset family.</p></div><span id="dataset-status" class="pill" role="status">Disconnected</span></div>
+  <div class="toolbar"><label for="dataset-family">Family</label><select id="dataset-family" disabled></select><button id="dataset-retry" disabled>Reload catalog</button><span id="dataset-revision" class="muted">Revision —</span></div>
+  <div class="workspace">
+    <aside class="sidebar"><h2>Active instances <span id="dataset-count" class="count">0</span></h2><label class="sr-only" for="dataset-search">Search instances</label><input id="dataset-search" type="search" placeholder="Source, session or stream"><div id="dataset-instances" class="tree"></div></aside>
+    <article class="detail"><div id="dataset-meta" class="metadata"></div><div class="toolbar"><label class="sr-only" for="dataset-field-search">Search fields</label><input id="dataset-field-search" type="search" placeholder="Search normalized fields"><button id="dataset-copy" disabled>Copy JSON</button></div><div id="dataset-json" class="json" aria-label="Normalized dataset inspector"></div></article>
+  </div>
+  <p class="muted">Instances are scoped by source, session and stream. Missing values are null; data is not merged across devices.</p>
 </section>
 <section id="catalog" class="panel" hidden><div class="detail-head"><div><h2>Interface catalog</h2><p class="muted">Supported schema definitions and effective capture fields.</p></div><button id="catalog-refresh">Refresh</button></div><label class="sr-only" for="catalog-search">Search catalog</label><input id="catalog-search" type="search" placeholder="Filter catalog"><div id="catalog-list" class="catalog-list"></div></section>
 <section id="sources" class="panel" hidden>
