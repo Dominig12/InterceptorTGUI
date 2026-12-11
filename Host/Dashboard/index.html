@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="/dashboard/style.css">
 <script defer src="/dashboard/model.js"></script>
 <script defer src="/dashboard/app.js"></script>
+<script defer src="/dashboard/settings.js"></script>
 </head>
 <body>
 <header class="header">
@@ -24,6 +25,7 @@
   <button data-view="catalog" aria-pressed="false">Catalog</button>
   <button data-view="sources" aria-pressed="false">Source health</button>
   <button data-view="diagnostics" aria-pressed="false">Diagnostics</button>
+  <button data-view="settings" aria-pressed="false">Settings</button>
 </nav>
 <main>
 <section id="inspector" class="workspace">
@@ -59,6 +61,19 @@
   <p class="muted">A compatible cache file does not confirm that its page has executed. No requests may also mean no authorized interface is open.</p>
 </section>
 <section id="diagnostics" class="panel" hidden><div class="detail-head"><div><h2>Service diagnostics</h2><p class="muted">Live state and ingestion statistics · refresh every 3 seconds when visible.</p></div><button id="diagnostics-refresh">Refresh</button></div><div id="metrics" class="metrics"></div><pre id="diagnostics-json" class="json-raw"></pre></section>
+<section id="settings" class="panel" hidden>
+  <div class="detail-head"><div><h2>Service settings</h2><p class="muted">Managed mode only · changes apply after a manual restart.</p></div></div>
+  <div class="toolbar"><label for="admin-key">Admin key</label><input id="admin-key" type="password" autocomplete="off" placeholder="Separate admin key"><button id="settings-load">Unlock / reload</button><button id="settings-lock">Lock</button></div>
+  <p id="settings-message" role="status" class="muted">Enter the admin key to load local configuration.</p>
+  <div id="settings-editor" hidden>
+    <div class="settings-grid">
+      <article class="catalog-item"><h2>Pending configuration</h2><label class="setting-row" for="settings-port">HTTP port <input type="number" id="settings-port" min="1024" max="65535"></label><label class="check setting-row"><input id="settings-enabled" type="checkbox"> Enable cache source</label>
+      <h2>Enabled interfaces</h2><p class="muted">Only interfaces authorized during local setup can be selected here.</p><div id="settings-interfaces"></div></article>
+      <article class="catalog-item"><h2>Currently running</h2><pre id="settings-active" class="settings-active"></pre><p class="muted">The service does not restart automatically.</p></article>
+    </div>
+    <div class="toolbar"><button id="settings-save" class="primary">Save for next restart</button></div>
+  </div>
+</section>
 </main>
-<footer>Read-only dashboard · authorized exported data only · no persistent history</footer>
+<footer>Local dashboard · read-only data access · separate administration · no persistent history</footer>
 </body></html>

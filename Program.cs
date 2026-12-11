@@ -7,13 +7,34 @@ using Interceptor.Host;
 
 var builder = WebApplication.CreateBuilder(args);
 var options = builder.Configuration.GetSection("Interceptor");
+var registry = BuiltInInterfaceCatalog.Create();
+var managedMode = options.GetValue("ManagedSettings", false);
+ManagedSettingsStore? managedStore = null;
+ManagedSettings? activeSettings = null;
+if (managedMode)
+{
+    var location = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+    if (string.IsNullOrWhiteSpace(location)) throw new InvalidOperationException("Local application data unavailable.");
+    managedStore = new ManagedSettingsStore(Path.Combine(location, "InterceptorTGUI", "settings.json"), registry);
+    activeSettings = managedStore.Read().Settings;
+    // The managed file owns these non-secret settings; legacy env/JSON remain available outside managed mode.
+    builder.Configuration["Interceptor:Port"] = activeSettings.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    builder.Configuration["Interceptor:Cache:Enabled"] = activeSettings.CacheEnabled.ToString();
+}
 var port = options.GetValue("Port", 5000);
+if (port is < 1024 or > 65535) throw new InvalidOperationException("Interceptor port must be between 1024 and 65535.");
 var ingestKey = options["IngestKey"];
 var readKey = options["ReadKey"];
+var adminKey = options["AdminKey"];
 if (string.IsNullOrWhiteSpace(ingestKey) || string.IsNullOrWhiteSpace(readKey) ||
     ingestKey.Length < 32 || readKey.Length < 32 || ingestKey == readKey)
     throw new InvalidOperationException("Configure distinct Interceptor:IngestKey and ReadKey (at least 32 characters).");
-var allowed = options.GetSection("AllowedInterfaces").Get<string[]>() ?? [];
+if (managedMode && string.IsNullOrWhiteSpace(adminKey))
+    throw new InvalidOperationException("Managed mode requires a distinct admin key.");
+if (!string.IsNullOrWhiteSpace(adminKey) &&
+    (adminKey.Length < 32 || adminKey == readKey || adminKey == ingestKey))
+    throw new InvalidOperationException("Admin key must be distinct and at least 32 characters.");
+var allowed = activeSettings?.EnabledInterfaces ?? options.GetSection("AllowedInterfaces").Get<string[]>() ?? [];
 builder.WebHost.ConfigureKestrel(k =>
 {
     k.Listen(IPAddress.Loopback, port);
@@ -21,7 +42,6 @@ builder.WebHost.ConfigureKestrel(k =>
 });
 builder.Services.AddSingleton<IProtocolReducer, TguiProtocol>();
 builder.Services.AddSingleton(sp => new StateStore(sp.GetRequiredService<IProtocolReducer>(), allowed));
-var registry = BuiltInInterfaceCatalog.Create();
 builder.Services.AddSingleton(registry);
 foreach (var projection in BlueMoonProfile.CreateProjections(registry))
     builder.Services.AddSingleton<IStateProjection>(projection);
@@ -94,7 +114,11 @@ app.Use(async (context, next) =>
     if (context.Request.Path.StartsWithSegments("/api") || context.Request.Path.StartsWithSegments("/stream"))
     {
         var isWrite = context.Request.Path.StartsWithSegments("/api/v1/ingest");
-        var expected = isWrite ? ingestKey : readKey;
+        var isAdmin = context.Request.Path.StartsWithSegments("/api/v1/admin");
+        if (isAdmin && (string.IsNullOrWhiteSpace(adminKey) || managedStore is null))
+        { context.Response.StatusCode = 404; return; }
+        var expected = isAdmin ? adminKey : isWrite ? ingestKey : readKey;
+        if (isAdmin) context.Response.Headers.CacheControl = "no-store";
         var actual = context.Request.Headers.Authorization.ToString();
         if (!actual.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ||
             !CryptographicOperations.FixedTimeEquals(
@@ -105,6 +129,36 @@ app.Use(async (context, next) =>
 });
 
 var api = app.MapGroup("/api/v1");
+if (managedStore is not null && activeSettings is not null)
+{
+    // These endpoints accept only the distinct admin key. No read/ingest/capture key is returned.
+    var store = managedStore;
+    var active = activeSettings;
+    api.MapGet("/admin/settings", () =>
+    {
+        try
+        {
+            var pending = store.Read();
+            return Results.Ok(new { active, pending, restartRequired = !ManagedSettingsStore.Same(active, pending.Settings) });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        { return Results.Problem("Managed settings cannot be read."); }
+    });
+    api.MapPut("/admin/settings", (SettingsUpdate update) =>
+    {
+        try
+        {
+            var result = store.Update(update);
+            return Results.Json(result, statusCode: result.Outcome switch
+            {
+                "saved" => 200, "conflict" => 409, _ => 400
+            });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        { return Results.Problem("Managed settings cannot be written."); }
+    });
+}
+
 api.MapPost("/ingest", async (SourceEvent value, Ingestion ingress, CancellationToken ct) =>
 {
     var result = await ingress.SubmitAsync(value, ct);

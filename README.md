@@ -93,3 +93,19 @@ Run dashboard logic tests with `node --test tests/dashboard.test.cjs`; check bro
 The Dashboard's Source health view separates scanner discovery from HTTP receipt. The scanner reports current process, directory, compatible/unsupported/skipped file counts, scan errors and duration. HTTP diagnostics count POST and OPTIONS outcomes independently; a successful preflight or compatible file does not prove that the loaded game page is exporting data. A successful POST includes an idempotent duplicate accepted by the API, not necessarily a new revision. Traffic becomes stale after 60 seconds without a POST; scan freshness is tracked separately (10 seconds).
 
 `GET /api/v1/source-health` and `InterceptorClient.GetSourceHealthAsync()` return typed diagnostics, also available under capture in `GET /api/v1/diagnostics`. Counters are process-local; they contain no payloads, credentials, origins or filenames. No change to capture permissions or the exporter script.
+
+## Managed Windows setup
+
+For a persistent local setup, stop the service and run:
+
+```powershell
+./tools/setup.ps1 -AuthorizedInterfaces Gps
+./tools/start.ps1 -ShowKeys
+./tools/start.ps1
+```
+
+Only select interfaces explicitly authorized for the deployment. The setup creates settings.json and DPAPI-encrypted keys.json under %LOCALAPPDATA%/InterceptorTGUI. Keys are tied to the Windows user and machine; do not copy them into the repository or share console output. ShowKeys prints the three keys and exits; normal startup does not print them. The .NET 10 SDK is still required. Use the same Windows account for setup and launch.
+
+The Settings dashboard uses a separate admin key and only manages port, source enablement and the enabled subset of the locally provisioned interfaces. The authorization scope itself can only be reprovisioned locally with setup.ps1 -ReplaceSettings while stopped. Saving writes atomically with a revision check and does not restart the host. Existing environment-variable startup remains supported; admin settings routes are disabled in legacy mode. Managed mode owns port, cache enablement and enabled interface list, while other existing cache options remain in appsettings/environment. No keys are exposed by the admin API.
+
+Admin API: GET /api/v1/admin/settings returns active and pending settings plus restartRequired. PUT accepts revision, port, cacheEnabled and enabledInterfaces; stale revisions return 409. Stop the service before manually editing or reprovisioning the settings file. The store is designed for one service process per managed settings directory.

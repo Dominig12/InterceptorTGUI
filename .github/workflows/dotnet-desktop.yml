@@ -25,3 +25,4 @@ jobs:
       - run: dotnet run --project tests/Interceptor.Sdk.Tests -c Release
       - run: node --check Host/Dashboard/app.js
       - run: node --test tests/dashboard.test.cjs
+      - run: node --check Host/Dashboard/settings.js

@@ -1,0 +1,45 @@
+# Windows only; execute while the service is stopped.
+param(
+    [string[]]$AuthorizedInterfaces,
+    [ValidateRange(1024,65535)][int]$Port = 5000,
+    [switch]$DisableCache,
+    [switch]$ReplaceSettings
+)
+$ErrorActionPreference = 'Stop'
+if ($env:OS -ne 'Windows_NT') { throw 'Windows DPAPI is required.' }
+$directory = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'InterceptorTGUI'
+$settingsPath = Join-Path $directory 'settings.json'
+$keysPath = Join-Path $directory 'keys.json'
+if ((Test-Path $settingsPath) -and -not $ReplaceSettings) { throw 'Settings already exist. Use -ReplaceSettings while stopped to explicitly reprovision authorization.' }
+if ($null -eq $AuthorizedInterfaces) {
+    $AuthorizedInterfaces = @((Read-Host 'Enter explicitly authorized interface names separated by commas (blank for none)') -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+}
+# The service validates these against its built-in registry at startup.
+$AuthorizedInterfaces = @($AuthorizedInterfaces | Where-Object { $_ } | Select-Object -Unique)
+New-Item -ItemType Directory -Force -Path $directory | Out-Null
+if (-not (Test-Path $keysPath)) {
+    $keys = @{}
+    foreach ($role in @('ingest','read','admin')) {
+        $value = [Guid]::NewGuid().ToString('N') + [Guid]::NewGuid().ToString('N')
+        $keys[$role] = ConvertFrom-SecureString (ConvertTo-SecureString $value -AsPlainText -Force)
+    }
+    $temporary = $keysPath + '.' + [Guid]::NewGuid().ToString('N') + '.tmp'
+    try {
+        $keys | ConvertTo-Json | Set-Content -Encoding UTF8 $temporary
+        Move-Item -Path $temporary -Destination $keysPath
+    } finally { if (Test-Path $temporary) { Remove-Item $temporary } }
+}
+$config = @{
+    port = $Port
+    cacheEnabled = -not $DisableCache.IsPresent
+    authorizedInterfaces = @($AuthorizedInterfaces)
+    enabledInterfaces = @($AuthorizedInterfaces)
+}
+$temporary = $settingsPath + '.' + [Guid]::NewGuid().ToString('N') + '.tmp'
+try {
+    [IO.File]::WriteAllText($temporary, ($config | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding($false)))
+    if (Test-Path $settingsPath) { [IO.File]::Replace($temporary,$settingsPath,$null) }
+    else { [IO.File]::Move($temporary,$settingsPath) }
+} finally { if (Test-Path $temporary) { Remove-Item $temporary } }
+Write-Host "Settings prepared in $directory."
+Write-Host 'Start using tools/start.ps1. Use tools/start.ps1 -ShowKeys to display local keys.'

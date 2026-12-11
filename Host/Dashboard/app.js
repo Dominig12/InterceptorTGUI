@@ -195,7 +195,7 @@
   }
   let refreshPending=false;
   async function refreshView(){
-    if(!controller||!model.ready||refreshPending||view==='inspector')return;
+    if(!controller||!model.ready||refreshPending||view==='inspector'||view==='settings')return;
     refreshPending=true;const my=runId,which=view,signal=controller.signal;
     try{
       if(which==='catalog'){
@@ -227,7 +227,7 @@
   document.querySelectorAll('[data-view]').forEach(button=>button.addEventListener('click',()=>{
     view=button.dataset.view;
     document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
-    for(const name of ['inspector','catalog','sources','diagnostics'])$(name).hidden=name!==view;
+    for(const name of ['inspector','catalog','sources','diagnostics','settings'])$(name).hidden=name!==view;
     schedule();refreshView();
   }));
   $('catalog-search').addEventListener('input',renderCatalog);

@@ -1,0 +1,34 @@
+param([switch]$ShowKeys)
+$ErrorActionPreference = 'Stop'
+if ($env:OS -ne 'Windows_NT') { throw 'Windows DPAPI is required.' }
+$directory = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'InterceptorTGUI'
+$settingsPath = Join-Path $directory 'settings.json'
+$keysPath = Join-Path $directory 'keys.json'
+if (!(Test-Path $settingsPath) -or !(Test-Path $keysPath)) { throw 'Run tools/setup.ps1 first.' }
+$keys = Get-Content -Raw $keysPath | ConvertFrom-Json
+function Unprotect-Key([string]$encrypted) {
+    $secure = ConvertTo-SecureString $encrypted
+    return (New-Object System.Net.NetworkCredential('', $secure)).Password
+}
+$names = @('Interceptor__IngestKey','Interceptor__ReadKey','Interceptor__AdminKey','Interceptor__ManagedSettings')
+$previous = @{}
+foreach ($name in $names) { $previous[$name] = [Environment]::GetEnvironmentVariable($name,'Process') }
+try {
+    $env:Interceptor__IngestKey = Unprotect-Key $keys.ingest
+    $env:Interceptor__ReadKey = Unprotect-Key $keys.read
+    $env:Interceptor__AdminKey = Unprotect-Key $keys.admin
+    $env:Interceptor__ManagedSettings = 'true'
+    $config = Get-Content -Raw $settingsPath | ConvertFrom-Json
+    Write-Host "Dashboard: http://127.0.0.1:$($config.port)/"
+    if ($ShowKeys) {
+        Write-Host "Read key: $env:Interceptor__ReadKey"
+        Write-Host "Admin key: $env:Interceptor__AdminKey"
+        Write-Host "Ingest key: $env:Interceptor__IngestKey"
+        return
+    }
+    $project = Join-Path $PSScriptRoot '../InterceptorTGUI.csproj'
+    & dotnet run --project $project --no-launch-profile
+    if ($LASTEXITCODE -ne 0) { throw "Service exited with code $LASTEXITCODE." }
+} finally {
+    foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name,$previous[$name],'Process') }
+}

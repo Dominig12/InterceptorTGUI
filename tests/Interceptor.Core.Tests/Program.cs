@@ -94,6 +94,24 @@ Check(health.TrafficStatus == "receiving" && health.Posts == 2 && health.Accepte
     health.Rejected == 1 && health.Preflights == 1 && health.ModifiedFiles == 1,"capture counters");
 healthClock.Advance(TimeSpan.FromSeconds(61));
 Check(captureHealth.Read().TrafficStatus == "stale" && captureHealth.Read().DiscoveryStatus == "scan_stale","independent freshness");
+var settingsDirectory = Path.Combine(Path.GetTempPath(), "interceptor-settings-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(settingsDirectory);
+try
+{
+    var settingsPath = Path.Combine(settingsDirectory, "settings.json");
+    File.WriteAllText(settingsPath, """{"port":5000,"cacheEnabled":true,"authorizedInterfaces":["Gps"],"enabledInterfaces":["Gps"]}""");
+    var settingsStore = new ManagedSettingsStore(settingsPath, BuiltInInterfaceCatalog.Create());
+    var firstSettings = settingsStore.Read();
+    Check(settingsStore.Update(new(firstSettings.Revision,5001,true,["PowerMonitor"])).Outcome == "invalid",
+        "admin cannot expand local authorization scope");
+    Check(settingsStore.Update(new(firstSettings.Revision,80,true,["Gps"])).Outcome == "invalid","invalid port rejected");
+    var saved = settingsStore.Update(new(firstSettings.Revision,5001,false,[]));
+    Check(saved.Outcome == "saved" && settingsStore.Read().Settings.Port == 5001,"settings persisted");
+    Check(settingsStore.Read().Settings.AuthorizedInterfaces.SequenceEqual(["Gps"]),"authorization preserved");
+    Check(settingsStore.Update(new(firstSettings.Revision,5002,true,["Gps"])).Outcome == "conflict","stale update rejected");
+    Check(!ManagedSettingsStore.Same(firstSettings.Settings,settingsStore.Read().Settings),"restart required");
+}
+finally { Directory.Delete(settingsDirectory,true); }
 Console.WriteLine("All contract checks passed.");
 
 sealed class CaptureTestClock : TimeProvider
