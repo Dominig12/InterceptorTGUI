@@ -12,7 +12,7 @@ Stop the host and close the tray. Reprovision explicitly, preserving the existin
 .\tools\start.ps1
 ```
 
-The example replaces the authorized interface list. Add any other interfaces you already use. The ActionKey is separate from the ReadKey, IngestKey and AdminKey, and stored using Windows DPAPI in LocalAppData/InterceptorTGUI/action-key.txt. Run setup again without EnableActions to disable input. In unmanaged mode configure Interceptor__Actions__Enabled=true and a distinct Interceptor__ActionKey. Replay never accepts input. Reopen TGUI windows after changing settings/restarting the host.
+The example replaces the authorized interface list. Add any other interfaces you already use. The ActionKey is separate from the ReadKey, IngestKey and AdminKey, and stored using Windows DPAPI in the installation's data/action-key.txt (app/data/action-key.txt with the bootstrap). Run setup again without EnableActions to disable input. In unmanaged mode configure Interceptor__Actions__Enabled=true and a distinct Interceptor__ActionKey. Replay never accepts input. Reopen TGUI windows after changing settings/restarting the host.
 
 ## Protocol
 

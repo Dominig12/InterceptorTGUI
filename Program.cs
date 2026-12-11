@@ -76,9 +76,12 @@ ManagedSettingsStore? managedStore = null;
 ManagedSettings? activeSettings = null;
 if (managedMode)
 {
-    var location = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-    if (string.IsNullOrWhiteSpace(location)) throw new InvalidOperationException("Local application data unavailable.");
-    managedStore = new ManagedSettingsStore(Path.Combine(location, "InterceptorTGUI", "settings.json"), registry);
+    var settingsPath = options["ManagedSettingsPath"];
+    if (string.IsNullOrWhiteSpace(settingsPath))
+        settingsPath = Path.Combine(builder.Environment.ContentRootPath, "data", "settings.json");
+    if (!Path.IsPathFullyQualified(settingsPath))
+        throw new InvalidOperationException("ManagedSettingsPath must be an absolute path.");
+    managedStore = new ManagedSettingsStore(settingsPath, registry);
     activeSettings = managedStore.Read().Settings;
     // The managed file owns these non-secret settings; legacy env/JSON remain available outside managed mode.
     builder.Configuration["Interceptor:Port"] = activeSettings.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);

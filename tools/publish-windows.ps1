@@ -13,7 +13,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Host publish failed.' }
 if ($LASTEXITCODE -ne 0) { throw 'Recorder publish failed.' }
 $tools = Join-Path $out 'tools'
 New-Item -ItemType Directory -Path $tools -Force | Out-Null
-foreach ($file in @('setup.ps1','start.ps1','tray.ps1')) { Copy-Item (Join-Path $PSScriptRoot $file) $tools }
+foreach ($file in @('setup.ps1','start.ps1','tray.ps1','instance.ps1')) { Copy-Item (Join-Path $PSScriptRoot $file) $tools }
 Copy-Item (Join-Path $PSScriptRoot 'update.ps1') (Join-Path $out 'update.ps1')
 Copy-Item (Join-Path $root 'docs/SDK.md') $out
 Copy-Item (Join-Path $root 'docs/UPDATES.md') $out
@@ -30,7 +30,7 @@ if ($SdkPackages) {
 Copy-Item (Join-Path $root 'README.md') $out
 Copy-Item (Join-Path $root 'fixtures/replay-gps.json') $out
 Copy-Item (Join-Path $root 'fixtures/replay-research.json') $out
-# Manifest tracks only distribution-owned files; settings and keys live in LocalApplicationData.
+# Manifest tracks only distribution-owned files; settings and keys are generated locally in the untracked data directory.
 $entries = @(Get-ChildItem -LiteralPath $out -Recurse -File | Sort-Object FullName | ForEach-Object {
     @{
         path = $_.FullName.Substring($out.Length + 1).Replace('\','/')

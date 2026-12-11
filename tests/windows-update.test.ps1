@@ -26,6 +26,8 @@ try {
     Move-Item -LiteralPath $old -Destination $install
     Set-Content -LiteralPath (Join-Path $install 'appsettings.json') -Value '{"custom":true}'
     Set-Content -LiteralPath (Join-Path $install 'user-data.txt') -Value 'keep me'
+    New-Item -ItemType Directory -Path (Join-Path $install 'data') | Out-Null
+    Set-Content -LiteralPath (Join-Path $install 'data/keys.json') -Value 'private local state'
     $zip = Join-Path $root 'InterceptorTGUI-1.0.0-win-x64.zip'
     Compress-Archive -Path (Join-Path $new '*') -DestinationPath $zip
     $checksum = "$zip.sha256"
@@ -45,6 +47,7 @@ try {
         (Get-Content -LiteralPath (Join-Path $install 'InterceptorTGUI.exe') -Raw).Trim() -ne 'new host' -or
         (Get-Content -LiteralPath (Join-Path $install 'appsettings.json') -Raw).Trim() -ne '{"custom":true}' -or
         (Get-Content -LiteralPath (Join-Path $install 'user-data.txt') -Raw).Trim() -ne 'keep me') { throw 'Update state mismatch.' }
+    if ((Get-Content -LiteralPath (Join-Path $install 'data/keys.json') -Raw).Trim() -ne 'private local state') { throw 'Update changed instance data.' }
     $backup = @(Get-ChildItem -LiteralPath $root -Directory -Filter 'installed.backup-*')
     if ($backup.Count -ne 1) { throw 'Expected one backup.' }
     & $update -RollbackFrom $backup[0].FullName

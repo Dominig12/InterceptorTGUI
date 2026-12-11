@@ -1,7 +1,9 @@
 param([switch]$ShowKeys)
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT') { throw 'Windows DPAPI is required.' }
-$directory = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'InterceptorTGUI'
+. (Join-Path $PSScriptRoot 'instance.ps1')
+$root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).ProviderPath
+$directory = Get-InstanceData $root
 $settingsPath = Join-Path $directory 'settings.json'
 $keysPath = Join-Path $directory 'keys.json'
 if (!(Test-Path $settingsPath) -or !(Test-Path $keysPath)) { throw 'Run tools/setup.ps1 first.' }
@@ -10,7 +12,7 @@ function Unprotect-Key([string]$encrypted) {
     $secure = ConvertTo-SecureString $encrypted
     return ([System.Net.NetworkCredential]::new('', $secure)).Password
 }
-$names = @('Interceptor__IngestKey','Interceptor__ReadKey','Interceptor__AdminKey','Interceptor__ManagedSettings','Interceptor__ActionKey')
+$names = @('Interceptor__IngestKey','Interceptor__ReadKey','Interceptor__AdminKey','Interceptor__ManagedSettings','Interceptor__ManagedSettingsPath','Interceptor__ActionKey')
 $previous = @{}
 foreach ($name in $names) { $previous[$name] = [Environment]::GetEnvironmentVariable($name,'Process') }
 try {
@@ -18,6 +20,7 @@ try {
     $env:Interceptor__ReadKey = Unprotect-Key $keys.read
     $env:Interceptor__AdminKey = Unprotect-Key $keys.admin
     $env:Interceptor__ManagedSettings = 'true'
+    $env:Interceptor__ManagedSettingsPath = $settingsPath
     $config = Get-Content -Raw $settingsPath | ConvertFrom-Json
     $env:Interceptor__ActionKey = $null
     if ($config.actionsEnabled) {

@@ -32,9 +32,9 @@ After installation, double-click these files in the current directory:
 | Export-Keys.cmd | Refresh keys.txt from current Windows DPAPI settings |
 | keys.txt | Private BaseAddress, ReadKey, ActionKey, IngestKey and AdminKey |
 
-The export is plaintext but its Windows file ACL is restricted to the installing account. Never commit or share the whole file. Give normal SDK applications only ReadKey and, when needed and authorized, ActionKey. IngestKey is for trusted producers; AdminKey is for management. The action key is empty in read-only mode. The service uses the account's existing encrypted settings in LocalAppData/InterceptorTGUI; installing in another folder does not create an independent instance.
+The export is plaintext but its Windows file ACL is restricted to the installing account. Never commit or share the whole file. Give normal SDK applications only ReadKey and, when needed and authorized, ActionKey. IngestKey is for trusted producers; AdminKey is for management. The action key is empty in read-only mode. The service stores its encrypted credentials and settings in app/data inside this installation. Each new installation generates independent keys. Only one host/launcher should run at a time; stop the other host and close its tray first.
 
-The installer refuses nonempty directories and preserves existing account settings when they match. If settings differ, close the host and tray and either use matching installation options or explicitly add -ReplaceSettings to the installer command (this changes the authorized interface list and port, but preserves existing keys). For an existing installation use Update.cmd or update.ps1, not the installer. The local launchers and keys.txt are not distribution-owned and are preserved by updates. If provisioning fails after files have been copied, inspect the error and run tools/setup.ps1 and Export-Keys.cmd manually after correcting it.
+The root contains only Start.cmd, Tray.cmd, Update.cmd, Export-Keys.cmd, keys.txt and the app directory. All binaries, scripts, SDK packages and recorder files live in app; configuration and DPAPI keys live in app/data. Updates modify app distribution files, not app/data or the root launchers. The installer refuses nonempty directories. For an existing flat installation, stop the host and tray, keep the old directory as a backup, and run the bootstrap from a new empty directory. To retain old DPAPI keys from LocalAppData, add -ImportLegacyKeys to the bootstrap invocation (same Windows user and machine); new settings still come from the specified options. Old flat installs remain compatible until migrated. The new layout requires a release containing tools/instance.ps1 (1.0.2 or newer).
 
 ## Run from source (.NET 10 SDK, PowerShell)
 
@@ -138,7 +138,7 @@ For a persistent local setup, stop the service and run:
 ./tools/start.ps1
 ```
 
-Only select interfaces explicitly authorized for the deployment. The setup creates settings.json and DPAPI-encrypted keys.json under %LOCALAPPDATA%/InterceptorTGUI. Keys are tied to the Windows user and machine; do not copy them into the repository or share console output. ShowKeys prints the three keys and exits; normal startup does not print them. The .NET 10 SDK is still required. Use the same Windows account for setup and launch.
+Only select interfaces explicitly authorized for the deployment. The setup creates settings.json and DPAPI-encrypted keys.json under the installation's data directory. Keys are tied to the Windows user and machine; do not copy them into the repository or share console output. ShowKeys prints the three keys and exits; normal startup does not print them. The .NET 10 SDK is still required. Use the same Windows account for setup and launch.
 
 The Settings dashboard uses a separate admin key and only manages port, source enablement and the enabled subset of the locally provisioned interfaces. The authorization scope itself can only be reprovisioned locally with setup.ps1 -ReplaceSettings while stopped. Saving writes atomically with a revision check and does not restart the host. Existing environment-variable startup remains supported; admin settings routes are disabled in legacy mode. Managed mode owns port, cache enablement and enabled interface list, while other existing cache options remain in appsettings/environment. No keys are exposed by the admin API.
 
@@ -237,7 +237,7 @@ The replay smoke test also compares the module catalog with the public dataset c
 
 ## Windows distribution
 
-Build on a machine with the .NET 10 SDK using `./tools/publish-windows.ps1`. The output under artifacts is a versioned win-x64 ZIP and SHA-256 checksum. The host and recorder are self-contained and untrimmed; end users do not need the .NET SDK or Node.js. Extract before running, use Windows PowerShell for the tools, and keep the settings directory under the same Windows account. The package is unsigned and is not an installer.
+Build on a machine with the .NET 10 SDK using `./tools/publish-windows.ps1`. The output under artifacts is a versioned win-x64 ZIP and SHA-256 checksum. The host and recorder are self-contained and untrimmed; end users do not need the .NET SDK or Node.js. Extract before running, use Windows PowerShell for the tools, and use the same Windows account for DPAPI-protected settings. The package is unsigned and is not an installer.
 
 From the extracted folder, run `./tools/setup.ps1` once with the explicitly authorized interface list, then `./tools/start.ps1` for console mode or `./tools/tray.ps1` for a tray menu. Start service is an explicit action. The tray reports process lifetime, not confirmed source health, and requests graceful shutdown through private redirected stdin. It does not expose a shutdown endpoint or configure autostart. If setup is already provisioned, do not overwrite it. Use start.ps1 -ShowKeys only in a private console.
 

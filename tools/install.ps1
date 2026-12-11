@@ -5,6 +5,7 @@ param(
     [ValidateRange(1024,65535)][int]$Port = 5000,
     [switch]$EnableActions,
     [switch]$ReplaceSettings,
+    [switch]$ImportLegacyKeys,
     [switch]$Start,
     [string]$ArchivePath,
     [string]$ChecksumPath
@@ -30,8 +31,8 @@ if (!$allowed.Count) { throw 'Specify explicitly authorized interface names.' }
 if ($EnableActions -and !(@($allowed | Where-Object { $_ -cin @('Gps','Telesci') }).Count)) {
     throw 'Actions currently require an authorized Gps or Telesci interface.'
 }
-$state = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'InterceptorTGUI'
-$settingsPath = Join-Path $state 'settings.json'
+$app = Join-Path $root 'app'
+$state = Join-Path $app 'data'
 $stage = Join-Path ([IO.Path]::GetTempPath()) ('InterceptorTGUI-install-' + [Guid]::NewGuid().ToString('N'))
 $locks = @()
 $held = @()
@@ -55,17 +56,6 @@ try {
         $held += $mutex
     }
     if (Get-Process -Name 'InterceptorTGUI','Interceptor.Recorder' -ErrorAction SilentlyContinue) { throw 'Stop the existing host and recorder first.' }
-    $reuse = $false
-    if ((Test-Path -LiteralPath $settingsPath) -and !$ReplaceSettings) {
-        $current = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
-        $oldInterfaces = (@($current.authorizedInterfaces | Sort-Object) -join ',')
-        $newInterfaces = (@($allowed | Sort-Object) -join ',')
-        if ($oldInterfaces -cne $newInterfaces -or [int]$current.port -ne $Port -or
-            !$current.cacheEnabled -or [bool]$current.actionsEnabled -ne $EnableActions.IsPresent) {
-            throw 'Existing account settings differ. Use matching Interfaces/Port/EnableActions, or explicitly add -ReplaceSettings to reprovision while stopped.'
-        }
-        $reuse = $true
-    }
     New-Item -ItemType Directory -Path $stage | Out-Null
     if (!$ArchivePath) {
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -129,20 +119,30 @@ try {
         $rel = $file.FullName.Substring($extract.Length + 1).Replace('\','/')
         if ($rel -ne 'release-manifest.json' -and !$files.ContainsKey($rel)) { throw "Unlisted file: $rel" }
     }
-    foreach ($required in @('InterceptorTGUI.exe','tools/setup.ps1','tools/start.ps1','tools/tray.ps1','update.ps1')) {
-        if (!$files.ContainsKey($required)) { throw "Missing required file: $required" }
+    foreach ($required in @('InterceptorTGUI.exe','tools/setup.ps1','tools/start.ps1','tools/tray.ps1','tools/instance.ps1','update.ps1')) {
+        if (!$files.ContainsKey($required)) { throw "Release $version does not support isolated installation (missing $required). Install a release with local instance storage (1.0.2 or newer)." }
     }
-    foreach ($reserved in @('keys.txt','Start.cmd','Tray.cmd','Update.cmd','Export-Keys.cmd','Export-Keys.ps1')) {
+    foreach ($reserved in @('keys.txt','Start.cmd','Tray.cmd','Update.cmd','Export-Keys.cmd','Export-Keys.ps1','data','app')) {
         if (Test-Path -LiteralPath (Join-Path $extract $reserved)) { throw "Archive contains a reserved local file: $reserved" }
     }
     if (@(Get-ChildItem -LiteralPath $root -Force).Count) { throw 'Installation directory changed during download.' }
+    New-Item -ItemType Directory -Path $app | Out-Null
     foreach ($item in Get-ChildItem -LiteralPath $extract -Force) {
-        Copy-Item -LiteralPath $item.FullName -Destination $root -Recurse
+        Copy-Item -LiteralPath $item.FullName -Destination $app -Recurse
+    }
+    . (Join-Path $app 'tools/instance.ps1')
+    Protect-InstanceDirectory $state
+    if ($ImportLegacyKeys) {
+        $legacy = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'InterceptorTGUI'
+        if (!(Test-Path -LiteralPath (Join-Path $legacy 'keys.json') -PathType Leaf)) { throw 'Legacy encrypted keys were not found.' }
+        Copy-Item -LiteralPath (Join-Path $legacy 'keys.json') -Destination $state
+        $oldAction = Join-Path $legacy 'action-key.txt'
+        if (Test-Path -LiteralPath $oldAction -PathType Leaf) { Copy-Item -LiteralPath $oldAction -Destination $state }
     }
     # Local files are deliberately not distribution-owned. Updates preserve them.
     $export = @'
 $ErrorActionPreference = 'Stop'
-$state = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'InterceptorTGUI'
+$state = Join-Path $PSScriptRoot 'data'
 $config = Get-Content -LiteralPath (Join-Path $state 'settings.json') -Raw | ConvertFrom-Json
 $keys = Get-Content -LiteralPath (Join-Path $state 'keys.json') -Raw | ConvertFrom-Json
 function Unprotect([string]$value) {
@@ -158,7 +158,7 @@ if ($config.actionsEnabled) {
 $values = @($read,$ingest,$admin)
 if ($config.actionsEnabled) { $values += $action }
 if (@($values | Where-Object { $_.Length -lt 32 }).Count -or @($values | Select-Object -Unique).Count -ne $values.Count) { throw 'Invalid local keys.' }
-$path = Join-Path $PSScriptRoot 'keys.txt'
+$path = Join-Path (Split-Path -Parent $PSScriptRoot) 'keys.txt'
 if (Test-Path -LiteralPath $path) {
     $item = Get-Item -LiteralPath $path -Force
     if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) { throw 'Unsafe keys.txt path.' }
@@ -185,21 +185,19 @@ $lines = [string[]]@(
 [IO.File]::WriteAllLines($path,$lines,[Text.UTF8Encoding]::new($false))
 Write-Host "Private keys exported to $path"
 '@
-    [IO.File]::WriteAllText((Join-Path $root 'Export-Keys.ps1'),$export,[Text.UTF8Encoding]::new($false))
+    [IO.File]::WriteAllText((Join-Path $app 'Export-Keys.ps1'),$export,[Text.UTF8Encoding]::new($false))
     $launchers = @{
-        'Start.cmd' = 'tools\start.ps1'
-        'Tray.cmd' = 'tools\tray.ps1'
-        'Update.cmd' = 'update.ps1'
-        'Export-Keys.cmd' = 'Export-Keys.ps1'
+        'Start.cmd' = 'app\tools\start.ps1'
+        'Tray.cmd' = 'app\tools\tray.ps1'
+        'Update.cmd' = 'app\update.ps1'
+        'Export-Keys.cmd' = 'app\Export-Keys.ps1'
     }
     foreach ($launcher in $launchers.Keys) {
         $lines = [string[]]@('@echo off','setlocal',('powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0' + $launchers[$launcher] + '" %*'),'set "result=%errorlevel%"','if not "%result%"=="0" pause','exit /b %result%')
         [IO.File]::WriteAllLines((Join-Path $root $launcher),$lines,[Text.Encoding]::ASCII)
     }
-    if (!$reuse) {
-        & (Join-Path $root 'tools/setup.ps1') -AuthorizedInterfaces $allowed -Port $Port -EnableActions:$EnableActions -ReplaceSettings:$ReplaceSettings
-    }
-    & (Join-Path $root 'Export-Keys.ps1')
+    & (Join-Path $app 'tools/setup.ps1') -AuthorizedInterfaces $allowed -Port $Port -EnableActions:$EnableActions -ReplaceSettings:$ReplaceSettings
+    & (Join-Path $app 'Export-Keys.ps1')
     Write-Host "InterceptorTGUI $version installed in $root"
     Write-Host "Run Start.cmd (console), Tray.cmd (tray), Update.cmd (upgrade), Export-Keys.cmd (refresh keys)."
 } finally {

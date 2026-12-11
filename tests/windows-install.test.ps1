@@ -2,9 +2,8 @@
 param([Parameter(Mandatory=$true)][string]$ArchivePath)
 $ErrorActionPreference = 'Stop'
 $zip = (Resolve-Path -LiteralPath $ArchivePath).ProviderPath
-$state = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'InterceptorTGUI'
-if (Test-Path -LiteralPath $state) { throw 'Refusing to overwrite an existing settings directory.' }
-$root = Join-Path ([IO.Path]::GetTempPath()) ('interceptor install test ' + [Guid]::NewGuid().ToString('N'))
+ $root = Join-Path ([IO.Path]::GetTempPath()) ('interceptor install test ' + [Guid]::NewGuid().ToString('N'))
+$state = Join-Path $root 'app/data'
 $installer = Join-Path (Split-Path -Parent $PSScriptRoot) 'tools/install.ps1'
 New-Item -ItemType Directory -Path $root | Out-Null
 Push-Location $root
@@ -15,9 +14,12 @@ try {
     if (!$rejected -or (Get-Content -LiteralPath (Join-Path $root 'keep.txt')) -ne 'untouched') { throw 'Nonempty directory was not protected.' }
     Remove-Item -LiteralPath (Join-Path $root 'keep.txt')
     & $installer -ArchivePath $zip -ChecksumPath "$zip.sha256" -Interfaces 'Gps,Telesci' -Port 5123 -EnableActions
-    foreach ($name in @('InterceptorTGUI.exe','release-manifest.json','Start.cmd','Tray.cmd','Update.cmd','Export-Keys.cmd','Export-Keys.ps1','keys.txt')) {
+    foreach ($name in @('app/InterceptorTGUI.exe','app/release-manifest.json','Start.cmd','Tray.cmd','Update.cmd','Export-Keys.cmd','app/Export-Keys.ps1','keys.txt')) {
         if (!(Test-Path -LiteralPath (Join-Path $root $name) -PathType Leaf)) { throw "Missing installed file: $name" }
     }
+    $expectedRoot = @('app','Start.cmd','Tray.cmd','Update.cmd','Export-Keys.cmd','keys.txt') | Sort-Object
+    $actualRoot = @(Get-ChildItem -LiteralPath $root -Force | ForEach-Object Name | Sort-Object)
+    if (@(Compare-Object $expectedRoot $actualRoot).Count) { throw 'Installation root contains unexpected files.' }
     $config = Get-Content -LiteralPath (Join-Path $state 'settings.json') -Raw | ConvertFrom-Json
     if (!$config.actionsEnabled -or !$config.cacheEnabled -or $config.port -ne 5123 -or
         $config.authorizedInterfaces -notcontains 'Gps' -or $config.authorizedInterfaces -notcontains 'Telesci') { throw 'Installation settings mismatch.' }
@@ -32,11 +34,19 @@ try {
     $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
     $rules = @($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]))
     if (!$acl.AreAccessRulesProtected -or $rules.Count -ne 1 -or $rules[0].IdentityReference.Value -ne $sid) { throw 'Key file ACL is not private.' }
-    & (Join-Path $root 'Export-Keys.ps1')
+    & (Join-Path $root 'app/Export-Keys.ps1')
     if ((ConvertFrom-StringData (Get-Content -LiteralPath $keyFile -Raw)).ReadKey -ne $keys.ReadKey) { throw 'Refresh changed key.' }
-    Write-Host 'PASS current-directory installation, account settings, key export, private ACL and local launchers'
+    $second = Join-Path ([IO.Path]::GetTempPath()) ('interceptor second ' + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $second | Out-Null
+    Push-Location $second
+    try {
+        & $installer -ArchivePath $zip -ChecksumPath "$zip.sha256" -Interfaces 'Gps' -Port 5124
+        $other = ConvertFrom-StringData (Get-Content -LiteralPath (Join-Path $second 'keys.txt') -Raw)
+        if ($other.ReadKey -eq $keys.ReadKey -or $other.AdminKey -eq $keys.AdminKey -or $other.BaseAddress -ne 'http://127.0.0.1:5124' -or $other.ActionKey) { throw 'Installations are not isolated.' }
+        if ((ConvertFrom-StringData (Get-Content -LiteralPath $keyFile -Raw)).ReadKey -ne $keys.ReadKey) { throw 'Second installation changed first keys.' }
+    } finally { Pop-Location; Remove-Item -LiteralPath $second -Recurse -Force }
+    Write-Host 'PASS clean installation root, independent settings and keys, private ACL and local launchers'
 } finally {
     Pop-Location
     if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
-    if (Test-Path -LiteralPath $state) { Remove-Item -LiteralPath $state -Recurse -Force }
 }

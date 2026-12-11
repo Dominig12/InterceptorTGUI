@@ -6,12 +6,13 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $binary = Join-Path $root 'InterceptorTGUI.exe'
-$directory = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'InterceptorTGUI'
+. (Join-Path $PSScriptRoot 'instance.ps1')
+$directory = Get-InstanceData $root
 $settingsPath = Join-Path $directory 'settings.json'
 $keysPath = Join-Path $directory 'keys.json'
 if (!(Test-Path $binary)) { throw 'Run this from the published distribution.' }
 if (!(Test-Path $settingsPath) -or !(Test-Path $keysPath)) { throw 'Run tools/setup.ps1 first.' }
-$mutex = [Threading.Mutex]::new($false,'Local\InterceptorTGUI.Tray')
+$mutex = [Threading.Mutex]::new($false,'Local\InterceptorTGUI.Installation')
 $owned = $false
 try {
     try { $owned = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $owned = $true }
@@ -65,6 +66,7 @@ try {
             $info.EnvironmentVariables['Interceptor__ReadKey'] = Unprotect $keys.read
             $info.EnvironmentVariables['Interceptor__AdminKey'] = Unprotect $keys.admin
             $info.EnvironmentVariables['Interceptor__ManagedSettings'] = 'true'
+            $info.EnvironmentVariables['Interceptor__ManagedSettingsPath'] = $settingsPath
             [void]$info.EnvironmentVariables.Remove('Interceptor__ActionKey')
             if ($config.actionsEnabled) {
                 $encrypted = Get-Content -LiteralPath (Join-Path $directory 'action-key.txt') -Raw

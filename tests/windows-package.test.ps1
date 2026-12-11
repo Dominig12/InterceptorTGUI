@@ -2,7 +2,7 @@
 param([Parameter(Mandatory=$true)][string]$Package)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path $Package).Path
-$directory = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'InterceptorTGUI'
+$directory = Join-Path $root 'data'
 if (Test-Path $directory) { throw 'Refusing to overwrite an existing settings directory.' }
 $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)
 $listener.Start()
@@ -53,6 +53,7 @@ try {
     $info.EnvironmentVariables['Interceptor__IngestKey'] = $write
     $info.EnvironmentVariables['Interceptor__AdminKey'] = $admin
     $info.EnvironmentVariables['Interceptor__ManagedSettings'] = 'true'
+    $info.EnvironmentVariables['Interceptor__ManagedSettingsPath'] = $settingsFile
     $info.EnvironmentVariables['Interceptor__LauncherStdin'] = 'true'
     $child = [Diagnostics.Process]::Start($info)
     $base = "http://127.0.0.1:$port"

@@ -69,7 +69,7 @@ function Read-Manifest([string]$base, [switch]$Verify) {
     foreach ($f in $m.files) {
         $rel = [string]$f.path
         $target = Safe-Path $base $rel
-        if ($rel -eq $manifestName -or $map.ContainsKey($rel) -or [string]$f.sha256 -notmatch '^[a-fA-F0-9]{64}$') {
+        if ($rel -eq 'data' -or $rel.StartsWith('data/',[StringComparison]::OrdinalIgnoreCase) -or $rel -eq $manifestName -or $map.ContainsKey($rel) -or [string]$f.sha256 -notmatch '^[a-fA-F0-9]{64}$') {
             throw "Invalid or duplicate manifest entry: $rel"
         }
         $map[$rel] = ([string]$f.sha256).ToLowerInvariant()

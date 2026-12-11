@@ -4,7 +4,7 @@ The public GitHub Releases page contains stable and previous preview builds for 
 
 ## Install / update
 
-Extract the ZIP into a dedicated writable directory (not a drive root or junction). Configure once with tools/setup.ps1. Settings and DPAPI-protected keys remain in %LOCALAPPDATA%/InterceptorTGUI.
+Extract the ZIP into a dedicated writable directory (not a drive root or junction). Configure once with tools/setup.ps1. Settings and DPAPI-protected keys are stored in data inside the distribution (app/data for bootstrap installations).
 
 Stop the service, close the tray via Exit and close any recorder. From the installed directory:
 
@@ -44,7 +44,7 @@ Older preview updaters only accept preview version strings. For the first stable
 
 ## Quick installation
 
-For new installations, use the PowerShell bootstrap command in the [README](../README.md#quick-installation-windows-x64-no-net-sdk). It deploys to an empty current directory and creates local launchers and a private plaintext keys.txt. Those local files are not tracked by the release manifest and are preserved by updates. Refresh credentials with Export-Keys.cmd after changing account settings. Close the host and tray before updating.
+For new installations, use the PowerShell bootstrap command in the [README](../README.md#quick-installation-windows-x64-no-net-sdk). It deploys to an empty current directory, puts distribution files in app and creates local launchers and a private plaintext keys.txt in the root. The app/data directory stores settings and DPAPI keys. Local files are not tracked by the release manifest and are preserved by updates. For old flat installations, keep the old directory as a backup, install into a new empty directory, and optionally pass -ImportLegacyKeys to the bootstrap to copy encrypted keys from the old LocalAppData store. The old store is not deleted. Refresh credentials with Export-Keys.cmd after changing account settings. Close the host and tray before updating.
 
 ## Release pipeline
 
