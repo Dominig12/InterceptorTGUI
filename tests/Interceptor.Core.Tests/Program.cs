@@ -48,5 +48,14 @@ Check(CachePatch.TryPatch("<script>var message = Byond.parseJson(rawMessage);</s
     && legacy == "legacy","legacy cache patch");
 Check(!CachePatch.TryPatch("<script>unknown();</script>","void 0;",out var unchanged,out _) &&
     unchanged == "<script>unknown();</script>","unknown template unchanged");
+var feedStore = new StateStore(new TguiProtocol(), ["Gps"]);
+feedStore.Apply(Ev(1,"reset",start));
+await using var feed = feedStore.SubscribeFrames(cancel.Token).GetAsyncEnumerator();
+Check(await feed.MoveNextAsync() && feed.Current.Kind == "reset" && feed.Current.Revision == 1,"feed reset baseline");
+feedStore.Apply(Ev(2,"update","""{"data":{"power":0}}"""));
+Check(await feed.MoveNextAsync() && feed.Current.Kind == "snapshot" && feed.Current.Revision == 1,"baseline immutable during concurrent updates");
+Check(await feed.MoveNextAsync() && feed.Current.Kind == "ready" && feed.Current.Revision == 1,"feed ready boundary");
+Check(await feed.MoveNextAsync() && feed.Current.Kind == "change" && feed.Current.Revision == 2,"no lost update across baseline");
+Check(feedStore.Diagnostics().Subscribers == 1 && feedStore.Diagnostics().Streams == 1,"state diagnostics");
 Console.WriteLine("All contract checks passed.");
 

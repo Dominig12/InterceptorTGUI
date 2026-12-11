@@ -35,3 +35,8 @@ public static class JsonValues
         value is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
 }
 
+// A reset starts a new baseline. Snapshot items belong to that baseline until ready.
+// Change frames follow in revision order; closed items are tombstones for active views.
+public sealed record StateFeedFrame(string Kind, long Revision, InterfaceSnapshot? Snapshot = null);
+public sealed record StateDiagnostics(long Revision, int Streams, int Subscribers,
+    IReadOnlyDictionary<string, int> ByStatus, IReadOnlyDictionary<string, int> BySource);

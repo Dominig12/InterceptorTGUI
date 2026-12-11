@@ -51,3 +51,25 @@ dotnet run --project tests/Interceptor.Core.Tests
 
 The dependency-free executable checks exit nonzero on failure. CI runs all three commands and `node --test tests/cache-exporter.test.cjs`. Current limits: live capture not yet validated on Windows, no durable history, no automatic round detection, no multi-tenant isolation, no generated OpenAPI or reconnecting SDK yet. This is a working-scope foundation, not a complete production release.
 
+## Reliable consumer subscriptions and diagnostics
+
+GET /api/v1/diagnostics (read key) returns bounded queue statistics, outcomes, average processing time, stream counts and subscription counts. It contains no payloads or credentials.
+
+The legacy /api/v1/events endpoint remains compatible. New applications should use /api/v1/state-feed (SSE) or the SDK WatchAsync method. A connection emits reset, zero or more snapshot frames, ready, then change frames. The baseline and subscription are registered atomically. A reset begins a new view; never combine it with a previous connection's state. Closed changes remove entries from the active view. Revision is process-local, not a persistent cursor.
+
+```csharp
+var cache = new InterfaceCache();
+await foreach (var frame in client.WatchAsync(cancellationToken))
+{
+    cache.Apply(frame);
+    var view = cache.Read();
+    if (view.IsSynchronized)
+    {
+        // Consume view.Interfaces (closed streams are omitted).
+    }
+}
+```
+
+WatchAsync reconnects on end-of-stream, transient HTTP errors and IO failures, with bounded backoff. It emits disconnected before reconnecting; authentication and malformed protocol errors are surfaced to the caller. InterfaceCache clears the view on disconnect and publishes an initial baseline only after ready. Applications should cancel the iterator on shutdown.
+
+Additional verification: `dotnet run --project tests/Interceptor.Sdk.Tests`.

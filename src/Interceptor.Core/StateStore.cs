@@ -32,6 +32,16 @@ public sealed class StateStore
     }
     public string[] AllowedInterfaces => allowed.Order().ToArray();
 
+    public StateDiagnostics Diagnostics()
+    {
+        lock (gate)
+        {
+            return new StateDiagnostics(revision, states.Count, subscribers.Count,
+                states.Values.GroupBy(x => x.Status).ToDictionary(g => g.Key, g => g.Count()),
+                states.Values.GroupBy(x => x.Identity.SourceId).ToDictionary(g => g.Key, g => g.Count()));
+        }
+    }
+
     public ApplyResult Apply(SourceEvent message)
     {
         if (!ValidId(message.SourceId) || !ValidId(message.SessionId) ||
@@ -150,7 +160,14 @@ public sealed class StateStore
     public async IAsyncEnumerable<InterfaceSnapshot> Subscribe(
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        long id;
+        await foreach (var frame in SubscribeFrames(cancellationToken))
+            if (frame.Snapshot is { } snapshot) yield return snapshot;
+    }
+
+    public async IAsyncEnumerable<StateFeedFrame> SubscribeFrames(
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        long id, baseline;
         Channel<InterfaceSnapshot> channel;
         InterfaceSnapshot[] initial;
         lock (gate)
@@ -160,13 +177,21 @@ public sealed class StateStore
             channel = Channel.CreateBounded<InterfaceSnapshot>(new BoundedChannelOptions(32)
             { FullMode = BoundedChannelFullMode.Wait, SingleReader = true, SingleWriter = true });
             subscribers.Add(id, channel);
+            baseline = revision;
             initial = states.Values.OrderBy(x => x.Revision).ToArray();
         }
         try
         {
-            foreach (var snapshot in initial) yield return snapshot;
+            cancellationToken.ThrowIfCancellationRequested();
+            yield return new("reset", baseline);
+            foreach (var snapshot in initial)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                yield return new("snapshot", snapshot.Revision, snapshot);
+            }
+            yield return new("ready", baseline);
             await foreach (var snapshot in channel.Reader.ReadAllAsync(cancellationToken))
-                yield return snapshot;
+                yield return new("change", snapshot.Revision, snapshot);
         }
         finally
         {
@@ -174,4 +199,3 @@ public sealed class StateStore
         }
     }
 }
-

@@ -48,5 +48,50 @@ public sealed class InterceptorClient
                 yield return JsonSerializer.Deserialize<InterfaceSnapshot>(line[6..], options)
                     ?? throw new JsonException("Invalid event");
     }
-}
 
+    public async IAsyncEnumerable<StateFeedFrame> ReadStateFeedAsync(
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+    {
+        using var request = Request("/api/v1/state-feed");
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        response.EnsureSuccessStatusCode();
+        using var reader = new StreamReader(await response.Content.ReadAsStreamAsync(ct));
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        while (await reader.ReadLineAsync(ct) is { } line)
+            if (line.StartsWith("data: ", StringComparison.Ordinal))
+                yield return JsonSerializer.Deserialize<StateFeedFrame>(line[6..], options)
+                    ?? throw new JsonException("Invalid state feed frame");
+    }
+
+    /// <summary>Reconnect on transient transport failures. A disconnected frame invalidates
+    /// any consumer cache; the next reset/ready pair establishes a new baseline.</summary>
+    public async IAsyncEnumerable<StateFeedFrame> WatchAsync(
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+    {
+        var delay = TimeSpan.FromMilliseconds(250);
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            await using var reader = ReadStateFeedAsync(ct).GetAsyncEnumerator(ct);
+            while (true)
+            {
+                bool hasNext;
+                try { hasNext = await reader.MoveNextAsync(); }
+                catch (HttpRequestException ex) when (IsTransient(ex)) { break; }
+                catch (IOException) { break; }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested) { break; }
+                if (!hasNext) break;
+                var frame = reader.Current;
+                if (frame.Kind == "ready") delay = TimeSpan.FromMilliseconds(250);
+                yield return frame;
+            }
+            ct.ThrowIfCancellationRequested();
+            yield return new StateFeedFrame("disconnected", 0);
+            await Task.Delay(delay, ct);
+            delay = TimeSpan.FromMilliseconds(Math.Min(8000, delay.TotalMilliseconds * 2));
+        }
+    }
+
+    private static bool IsTransient(HttpRequestException ex) =>
+        ex.StatusCode is null || (int)ex.StatusCode.Value is 408 or 429 || (int)ex.StatusCode.Value >= 500;
+}

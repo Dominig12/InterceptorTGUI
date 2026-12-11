@@ -92,6 +92,7 @@ api.MapPost("/ingest", async (SourceEvent value, Ingestion ingress, Cancellation
         "forbidden" => 403,
         "reset_required" => 409,
         "capacity" or "busy" => 429,
+        "internal_error" => 500,
         _ => 400
     };
     return Results.Json(result, statusCode: code);
@@ -107,15 +108,30 @@ api.MapPost("/capture", async (SourceEvent value, CacheCapturePolicy policy, Ing
         "forbidden" => 403,
         "reset_required" => 409,
         "capacity" or "busy" => 429,
+        "internal_error" => 500,
         _ => 400
     };
     return Results.Json(result, statusCode: code);
 });
 api.MapGet("/health", () => Results.Ok(new { status = "running", protocolVersion = 1 }));
+api.MapGet("/diagnostics", (StateStore store, Ingestion ingress) =>
+    Results.Ok(new { state = store.Diagnostics(), ingestion = ingress.Diagnostics() }));
+api.MapGet("/state-feed", async (HttpContext context, StateStore store) =>
+{
+    context.Response.ContentType = "text/event-stream";
+    context.Response.Headers.CacheControl = "no-store";
+    var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+    await foreach (var frame in store.SubscribeFrames(context.RequestAborted))
+    {
+        await context.Response.WriteAsync("data: " + JsonSerializer.Serialize(frame, options) + "\n\n",
+            context.RequestAborted);
+        await context.Response.Body.FlushAsync(context.RequestAborted);
+    }
+});
 api.MapGet("/capabilities", (StateStore store) => Results.Ok(new
 {
     protocol = "bluemoon-tgui", protocolVersion = 1,
-    allowedInterfaces = store.AllowedInterfaces, transports = new[] { "rest", "sse", "signalr" }
+    allowedInterfaces = store.AllowedInterfaces, transports = new[] { "rest", "sse", "signalr" }, stateFeedVersion = 1
 }));
 api.MapGet("/interfaces", (StateStore store) => Results.Ok(store.List()));
 api.MapGet("/interfaces/{source}/{session}/{stream}", (string source, string session, string stream, StateStore store) =>
@@ -152,7 +168,7 @@ document.getElementById('load').onclick=async()=>{
  const out=document.getElementById('output');
  try {
  const headers={Authorization:'Bearer '+document.getElementById('key').value};
- const paths=['health','capabilities','modules','interfaces'];
+ const paths=['health','diagnostics','capabilities','modules','interfaces'];
  const result=await Promise.all(paths.map(async p=>{
  const r=await fetch('/api/v1/'+p,{headers,cache:'no-store'});
  if(!r.ok)throw Error(p+': '+r.status); return [p,await r.json()];
