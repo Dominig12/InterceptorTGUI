@@ -42,6 +42,10 @@ The release must be newer than the installed version. For a legacy installation 
 
 Older preview updaters only accept preview version strings. For the first stable upgrade, extract the new verified ZIP to a clean directory, or replace the old installation's update.ps1 with the script from that verified ZIP before running the updater. The new script supports both preview and stable versions. Preserve the existing LocalAppData settings and keys.
 
+## Quick installation
+
+For new installations, use the PowerShell bootstrap command in the [README](../README.md#quick-installation-windows-x64-no-net-sdk). It deploys to an empty current directory and creates local launchers and a private plaintext keys.txt. Those local files are not tracked by the release manifest and are preserved by updates. Refresh credentials with Export-Keys.cmd after changing account settings. Close the host and tray before updating.
+
 ## Release pipeline
 
 Every push to master triggers the existing publish-sdk.yml (same NuGet Trusted Publishing identity). All test jobs must succeed before publishing to NuGet.org and then GitHub Releases. The stable version is major.minor.(run_number - first_run). The 1.0 series starts at run 13 with 1.0.0. For a new major/minor series, update .github/release-version-prefix.txt and .github/release-first-run.txt together; do not lower the resulting version. Manual workflow dispatch creates another version. A rerun of the same workflow keeps its version and skips already published NuGet versions. NuGet and GitHub cannot commit releases atomically together. If NuGet succeeds but GitHub creation fails because of external permissions, fix permissions and rerun the failed release job. A code fix requires a new run. GitHub Packages is not an automatic release target.

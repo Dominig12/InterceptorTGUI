@@ -78,6 +78,9 @@ jobs:
       - name: Build Windows archive
         shell: pwsh
         run: ./tools/publish-windows.ps1 -Version $env:SDK_VERSION -SdkPackages (Join-Path $env:RUNNER_TEMP 'interceptor-sdk')
+      - name: Verify current-directory installer and key export
+        shell: powershell
+        run: ./tests/windows-install.test.ps1 -ArchivePath "artifacts/InterceptorTGUI-$env:SDK_VERSION-win-x64.zip"
       - name: Test updater on synthetic installations
         shell: powershell
         run: ./tests/windows-update.test.ps1

@@ -1,8 +1,42 @@
-# InterceptorTGUI 2.0 — local aggregation foundation
+# InterceptorTGUI — local TGUI integration
 
-A read-only local aggregation host for explicitly authorized client-side exports and synthetic recordings. No game actions or server permission bypass. On Windows the service can automatically modify compatible local DreamSeeker cache HTML to export explicitly authorized interface fields. Enable only on servers where this integration is permitted.
+A local aggregation host for explicitly authorized client-side exports, synthetic recordings and optional allowlisted interface actions. No server permission bypass. On Windows the service can automatically modify compatible local DreamSeeker cache HTML to export explicitly authorized interface fields. Enable only on servers where this integration is permitted.
 
-## Run (.NET 10 SDK, PowerShell)
+## Quick installation (Windows x64, no .NET SDK)
+
+Open PowerShell in an **empty directory where you want the service installed**. The following command installs the latest stable GitHub Release directly into that directory, verifies its SHA-256 and file manifest, configures the service, exports keys locally, and starts the console launcher.
+
+Enable capture and actions only for interfaces and servers where you have explicit permission. The example authorizes GPS and Telescience; change the list as needed.
+
+```powershell
+$installer = Join-Path ([IO.Path]::GetTempPath()) ("InterceptorTGUI-install-" + [Guid]::NewGuid().ToString("N") + ".ps1")
+try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    Invoke-WebRequest -UseBasicParsing -ErrorAction Stop -Uri "https://raw.githubusercontent.com/Dominig12/InterceptorTGUI/master/tools/install.ps1" -OutFile $installer
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File $installer -Interfaces "Gps,Telesci" -EnableActions -Start
+    if ($LASTEXITCODE -ne 0) { throw "InterceptorTGUI installation failed." }
+} finally {
+    Remove-Item -LiteralPath $installer -ErrorAction SilentlyContinue
+}
+```
+
+Omit -Start to install without launching, omit -EnableActions for read-only mode, or add -Port 5050 to use another loopback port. The bootstrap script is downloaded from this repository; review it before execution if required by your environment. The execution policy override applies only to the launched PowerShell process. Releases are unsigned; the checksum detects corruption, not authenticity independent of GitHub.
+
+After installation, double-click these files in the current directory:
+
+| File | Purpose |
+| --- | --- |
+| Start.cmd | Start the host in a console; Ctrl+C stops it |
+| Tray.cmd | Open the tray manager; select Start service |
+| Update.cmd | Update the distribution while the host and tray are stopped |
+| Export-Keys.cmd | Refresh keys.txt from current Windows DPAPI settings |
+| keys.txt | Private BaseAddress, ReadKey, ActionKey, IngestKey and AdminKey |
+
+The export is plaintext but its Windows file ACL is restricted to the installing account. Never commit or share the whole file. Give normal SDK applications only ReadKey and, when needed and authorized, ActionKey. IngestKey is for trusted producers; AdminKey is for management. The action key is empty in read-only mode. The service uses the account's existing encrypted settings in LocalAppData/InterceptorTGUI; installing in another folder does not create an independent instance.
+
+The installer refuses nonempty directories and preserves existing account settings when they match. If settings differ, close the host and tray and either use matching installation options or explicitly add -ReplaceSettings to the installer command (this changes the authorized interface list and port, but preserves existing keys). For an existing installation use Update.cmd or update.ps1, not the installer. The local launchers and keys.txt are not distribution-owned and are preserved by updates. If provisioning fails after files have been copied, inspect the error and run tools/setup.ps1 and Export-Keys.cmd manually after correcting it.
+
+## Run from source (.NET 10 SDK, PowerShell)
 
 ```powershell
 $env:Interceptor__IngestKey = [Guid]::NewGuid().ToString("N")
