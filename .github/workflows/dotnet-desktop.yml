@@ -28,3 +28,4 @@ jobs:
       - run: node --check Host/Dashboard/settings.js
       - run: node --check Host/Dashboard/datasets.js
       - run: node --test tests/dataset-model.test.cjs
+      - run: dotnet build tools/Interceptor.Recorder/Interceptor.Recorder.csproj -c Release

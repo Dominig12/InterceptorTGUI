@@ -152,3 +152,31 @@ await foreach (var view in client.WatchDatasetCacheAsync(DatasetKeys.Gps, cancel
 `WatchDatasetAsync` reconnects on transient HTTP/network failures and emits a client-local disconnected frame. `DatasetCache<T>` atomically publishes the initial baseline, validates family/version and strictly increasing (not necessarily contiguous) live revisions, handles removals, and clears on malformed sequences or disconnect. Returned DTOs are detached copies so mutating an array cannot corrupt the cache. `WatchDatasetCacheAsync` combines these primitives; it emits views on reset, ready, live updates and disconnect, not on each baseline snapshot. Malformed protocol/schema errors are surfaced to callers. The single-connection `SubscribeDatasetAsync` remains unchanged.
 
 The Datasets dashboard view discovers available families, subscribes to one at a time, lists active instances, shows normalized values and provenance, and supports searching and copying a selected record. It releases its extra subscription when leaving the view or disconnecting. No change to source permissions, capture configuration, or server dataset contract. Test with `node --test tests/dataset-model.test.cjs` and the SDK executable checks.
+
+## Session Recorder and isolated Replay host
+
+Recording is opt-in. The CLI subscribes to the existing authenticated state feed, records only explicitly selected built-in interface families and their schema fields, and saves a new local JSON file after a complete time-limited recording. It does not record original source/session/window identifiers, raw transport, configuration, shared state or credentials; it replaces stream identities with w1, w2, etc. Game data in permitted fields can still contain identifying or sensitive values. Treat recordings as sensitive; do not share them without review. The schema filter is not a guarantee of anonymization.
+
+From a terminal with the running service's read key:
+
+```powershell
+dotnet run --project tools/Interceptor.Recorder -- ./gps-session.json 60 Gps
+```
+
+Set Interceptor__RecorderUrl for a non-default loopback port. The recorder refuses to overwrite a file and rejects interrupted/incomplete recordings. Limits: 1 hour, 10,000 events, 128 streams, 16 MiB. Unchanged snapshots and heartbeats are omitted; inactive snapshots become close events; reactivation, generation changes or removed top-level fields become resets. The timeline represents observations, not the original network packets.
+
+Validate offline:
+
+```powershell
+dotnet run --project InterceptorTGUI.csproj --no-launch-profile -- --validate-recording ./gps-session.json
+```
+
+Replay in a separate host (new terminal; use distinct local keys):
+
+```powershell
+$env:Interceptor__ReadKey = [Guid]::NewGuid().ToString("N")
+$env:Interceptor__IngestKey = [Guid]::NewGuid().ToString("N")
+dotnet run --project InterceptorTGUI.csproj --no-launch-profile -- --replay ./gps-session.json 2
+```
+
+Default replay port is 5001 (override Interceptor__Port explicitly); open http://127.0.0.1:5001/. Replay mode validates the complete recording in a private state store before startup, disables managed settings and cache discovery, rejects /capture and /ingest, and uses the recording's registered interface list for its isolated state engine. It generates a new session identity, never reuses live identities, and does not send game actions. Speed range 0.25–100; playback starts 2 seconds after host startup. The final state is retained until this test host is stopped. GET /api/v1/replay-status (read key) returns playback state/progress; health and capabilities identify live vs replay. Observed timestamps/revisions are generated anew in playback; this is a snapshot-based test source, not a byte-exact packet recorder.

@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Interceptor.Core;
 using Interceptor.Core.Datasets;
+using Interceptor.Core.Recording;
 using Interceptor.Host;
 
 // CLI validation uses the exact same registry and validation as managed startup.
@@ -28,7 +29,40 @@ if (args.Length > 0 && args[0] == "--validate-settings")
     return;
 }
 
+ReplayOptions? replay = null;
+if (args.Length > 0 && args[0] is "--replay" or "--validate-recording")
+{
+    try
+    {
+        if(args.Length<2||args.Length>3||(args[0]=="--validate-recording"&&args.Length!=2))
+            throw new ArgumentException("Usage: --replay <file> [speed] or --validate-recording <file>");
+        var recording=RecordingFormat.Load(args[1],BuiltInInterfaceCatalog.Create());
+        if(args[0]=="--validate-recording")
+        {
+            Console.WriteLine($"Valid recording: {recording.Events.Length} events, {recording.DurationMs} ms.");
+            return;
+        }
+        var speed=args.Length==3?double.Parse(args[2],System.Globalization.CultureInfo.InvariantCulture):1d;
+        if(!double.IsFinite(speed)||speed<0.25||speed>100)
+            throw new ArgumentException("Replay speed must be between 0.25 and 100.");
+        replay=new(recording,speed);
+        args=[];
+    }
+    catch(Exception ex) when(ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or ArgumentException or FormatException or OverflowException)
+    {
+        Console.Error.WriteLine("Recording rejected: "+ex.GetType().Name);
+        Environment.ExitCode=2;
+        return;
+    }
+}
+
 var builder = WebApplication.CreateBuilder(args);
+if(replay is not null)
+{
+    builder.Configuration["Interceptor:ManagedSettings"]="false";
+    builder.Configuration["Interceptor:Cache:Enabled"]="false";
+    builder.Configuration["Interceptor:Port"]=Environment.GetEnvironmentVariable("Interceptor__Port")??"5001";
+}
 var options = builder.Configuration.GetSection("Interceptor");
 var registry = BuiltInInterfaceCatalog.Create();
 var managedMode = options.GetValue("ManagedSettings", false);
@@ -57,7 +91,7 @@ if (managedMode && string.IsNullOrWhiteSpace(adminKey))
 if (!string.IsNullOrWhiteSpace(adminKey) &&
     (adminKey.Length < 32 || adminKey == readKey || adminKey == ingestKey))
     throw new InvalidOperationException("Admin key must be distinct and at least 32 characters.");
-var allowed = activeSettings?.EnabledInterfaces ?? options.GetSection("AllowedInterfaces").Get<string[]>() ?? [];
+var allowed = replay?.Recording.Interfaces ?? activeSettings?.EnabledInterfaces ?? options.GetSection("AllowedInterfaces").Get<string[]>() ?? [];
 builder.WebHost.ConfigureKestrel(k =>
 {
     k.Listen(IPAddress.Loopback, port);
@@ -76,10 +110,30 @@ var capturePolicy = new CacheCapturePolicy(options.GetSection("Cache"), allowed,
 builder.Services.AddSingleton(capturePolicy);
 var captureDiagnostics = new CaptureDiagnostics();
 builder.Services.AddSingleton(captureDiagnostics);
-builder.Services.AddHostedService<CacheInjector>();
-builder.Services.AddHostedService<CaptureExpiry>();
+if(replay is null)
+{
+    builder.Services.AddHostedService<CacheInjector>();
+    builder.Services.AddHostedService<CaptureExpiry>();
+}
+else
+{
+    captureDiagnostics.SetMode("disabled");
+    builder.Services.AddSingleton(replay);
+    builder.Services.AddSingleton<ReplayPlayback>();
+    builder.Services.AddHostedService<ReplayPlayback>(sp=>sp.GetRequiredService<ReplayPlayback>());
+}
 builder.Services.AddSignalR(o => { o.MaximumReceiveMessageSize = 16384; o.EnableDetailedErrors = false; });
 var app = builder.Build();
+if(replay is not null)
+{
+    // Replay is a separate, read-only host. It must not accept live producers.
+    app.Use(async (context,next)=>
+    {
+        if(context.Request.Path.StartsWithSegments("/api/v1/capture")||context.Request.Path.StartsWithSegments("/api/v1/ingest"))
+        {context.Response.StatusCode=403;return;}
+        await next();
+    });
+}
 
 // Record only aggregate HTTP outcomes, including authorization failures and preflight requests.
 app.Use(async (context, next) =>
@@ -235,7 +289,12 @@ api.MapGet("/openapi.json", () =>
         ?? throw new InvalidOperationException("Dataset API specification missing");
     return Results.Stream(stream,"application/json");
 });
-api.MapGet("/health", () => Results.Ok(new { status = "running", protocolVersion = 1 }));
+api.MapGet("/health", () => Results.Ok(new { status = "running", protocolVersion = 1, mode=replay is null?"live":"replay" }));
+api.MapGet("/replay-status", (HttpContext context) =>
+{
+    var playback=context.RequestServices.GetService<ReplayPlayback>();
+    return playback is null?Results.NotFound():Results.Ok(playback.Read());
+});
 api.MapGet("/diagnostics", (StateStore store, Ingestion ingress, CaptureDiagnostics capture) =>
     Results.Ok(new { state = store.Diagnostics(), ingestion = ingress.Diagnostics(), capture = capture.Read() }));
 api.MapGet("/source-health", (CaptureDiagnostics capture) => Results.Ok(capture.Read()));
@@ -254,7 +313,7 @@ api.MapGet("/state-feed", async (HttpContext context, StateStore store) =>
 api.MapGet("/capabilities", (StateStore store) => Results.Ok(new
 {
     protocol = "bluemoon-tgui", protocolVersion = 1,
-    allowedInterfaces = store.AllowedInterfaces, transports = new[] { "rest", "sse", "signalr" }, stateFeedVersion = 1
+    allowedInterfaces = store.AllowedInterfaces, transports = new[] { "rest", "sse", "signalr" }, stateFeedVersion = 1, mode=replay is null?"live":"replay"
 }));
 api.MapGet("/catalog", (InterfaceRegistry catalog, StateStore store, CacheCapturePolicy policy) =>
     Results.Ok(catalog.Describe(store.AllowedInterfaces, policy.Fields)));

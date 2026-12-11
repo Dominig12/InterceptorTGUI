@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Interceptor.Core;
 using Interceptor.Core.Datasets;
+using Interceptor.Core.Recording;
 
 var store = new StateStore(new TguiProtocol(), ["Gps", "PowerMonitor"]);
 SourceEvent Ev(long seq, string type, string json = "{}", string stream = "a") =>
@@ -138,6 +139,54 @@ Check(await datasetFeed.MoveNextAsync() && datasetFeed.Current.Kind=="ready","da
 normalizedStore.Apply(Ev(2,"reset","""{"config":{"interface":"PowerMonitor","window":{"key":"p"}},"data":{"history":{}}}"""));
 Check(await datasetFeed.MoveNextAsync() && datasetFeed.Current.Kind=="remove","dataset removal on window reuse");
 Check(datasets.Read("navigation","gps").Length==0,"no stale normalized dataset");
+var recordingRegistry=BuiltInInterfaceCatalog.Create();
+var recordingBuilder=new RecordingBuilder(recordingRegistry,["Gps"]);
+var recordingStore=new StateStore(new TguiProtocol(),["Gps","PowerMonitor"]);
+var recordingPayload="""{"config":{"interface":"Gps","window":{"key":"original-key"}},"data":{"tag":"A","currentCoords":"1, 2, 1","token":"secret","other":"not authorized"}}""";
+Check(recordingStore.Apply(Ev(1,"reset",recordingPayload)).Outcome=="accepted","recording source reset");
+recordingBuilder.Observe(recordingStore.List().Single(),0);
+recordingStore.Apply(Ev(2,"heartbeat"));
+recordingBuilder.Observe(recordingStore.List().Single(),10);
+recordingStore.Apply(Ev(3,"update","""{"data":{"currentCoords":"2, 2, 1"}}"""));
+recordingBuilder.Observe(recordingStore.List().Single(),20);
+recordingStore.Apply(Ev(4,"reset","""{"config":{"interface":"PowerMonitor","window":{"key":"power"}},"data":{"history":{}}}"""));
+recordingBuilder.Observe(recordingStore.List().Single(),30);
+recordingStore.Apply(Ev(5,"reset",recordingPayload));
+recordingBuilder.Observe(recordingStore.List().Single(),40);
+var recording=recordingBuilder.Complete(50);
+Check(recording.Events.Select(e=>e.EventType).SequenceEqual(["reset","update","close","reset"]),"recording omits heartbeat and preserves lifecycle");
+Check(recording.Events.All(e=>e.StreamId=="w1")&&
+    !recording.Events[0].Data.TryGetProperty("other",out _)&&
+    !recording.Events[0].Data.TryGetProperty("token",out _),"recording strips metadata and non-schema fields");
+var replayState=new StateStore(new TguiProtocol(),recording.Interfaces);
+foreach(var scheduled in RecordingFormat.Schedule(recording,"test-replay"))
+    Check(replayState.Apply(scheduled.Event).Outcome=="accepted","replay event accepted");
+Check(replayState.List().Single().Identity.SourceId==RecordingFormat.ReplaySource&&
+    replayState.List().Single().Generation==2,"replay isolated identity and generation");
+var replayDirectory=Path.Combine(Path.GetTempPath(),"interceptor-recording-"+Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(replayDirectory);
+try
+{
+    var file=Path.Combine(replayDirectory,"recording.json");
+    RecordingFormat.SaveNew(file,recording,recordingRegistry);
+    Check(RecordingFormat.Load(file,recordingRegistry).Events.Length==4,"recording round trip");
+    try{RecordingFormat.SaveNew(file,recording,recordingRegistry);throw new Exception("Overwrote recording");}
+    catch(IOException){}
+    try
+    {
+        RecordingFormat.Validate(recording with {Events=[recording.Events[1]]},recordingRegistry);
+        throw new Exception("Accepted update without reset");
+    }
+    catch(InvalidDataException){}
+    var invalid=recording.Events[0] with {Data=JsonDocument.Parse("""{"token":"private"}""").RootElement.Clone()};
+    try
+    {
+        RecordingFormat.Validate(recording with {Events=[invalid]},recordingRegistry);
+        throw new Exception("Accepted non-schema field");
+    }
+    catch(InvalidDataException){}
+}
+finally{Directory.Delete(replayDirectory,true);}
 Console.WriteLine("All contract checks passed.");
 
 sealed class CaptureTestClock : TimeProvider
