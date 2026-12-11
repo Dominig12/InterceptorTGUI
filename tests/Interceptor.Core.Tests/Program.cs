@@ -1,0 +1,40 @@
+using System.Text.Json;
+using Interceptor.Core;
+
+var store = new StateStore(new TguiProtocol(), ["Gps", "PowerMonitor"]);
+SourceEvent Ev(long seq, string type, string json = "{}", string stream = "a") =>
+    new("source", "session", stream, seq, type, JsonDocument.Parse(json).RootElement.Clone());
+void Check(bool value, string description)
+{
+    if (!value) throw new Exception(description);
+    Console.WriteLine("PASS " + description);
+}
+var start = """{"config":{"interface":"Gps","window":{"key":"gps1"},"client":{"ckey":"private"}},"static_data":{"tag":"A","nested":{"a":1}},"data":{"power":1,"nested":{"b":2},"token":"secret"},"shared":{"x":"1","y":"2"}}""";
+Check(store.Apply(Ev(1,"update",start)).Outcome == "reset_required","first event requires reset");
+Check(store.Apply(Ev(1,"reset",start)).Outcome == "accepted","reset accepted");
+var first = store.List().Single();
+Check(!first.Config.TryGetProperty("client",out _) && !first.Data.TryGetProperty("token",out _),"private fields omitted");
+Check(!first.Data.GetProperty("nested").TryGetProperty("a",out _),"shallow merge");
+Check(store.Apply(Ev(2,"update","""{"data":{"power":0},"shared":{"x":""}}""")).Outcome == "accepted","partial update");
+var second = store.List().Single();
+Check(second.Data.GetProperty("tag").GetString() == "A" && second.Data.GetProperty("power").GetInt32() == 0,"static data preserved");
+Check(!second.Shared.EnumerateObject().Any(),"shared snapshot replacement");
+Check(first.Data.GetProperty("power").GetInt32() == 1,"immutable historical snapshot");
+Check(store.Apply(Ev(2,"update")).Outcome == "duplicate","duplicate ignored");
+Check(store.Apply(Ev(4,"update")).Outcome == "reset_required" && store.List().Single().Status == "desynchronized","gap requires reset");
+Check(store.Apply(Ev(5,"reset",start)).Outcome == "accepted" && store.List().Single().Generation == 2,"reset restores stream");
+Check(store.Apply(Ev(6,"suspend")).Outcome == "accepted" && !store.List().Single().Data.EnumerateObject().Any(),"suspend clears state");
+Check(store.Apply(Ev(7,"update")).Outcome == "reset_required","resume requires reset");
+Check(store.Apply(Ev(7,"reset", """{"config":{"interface":"PowerMonitor","window":{"key":"p"}},"data":{"history":{}}}""")).Outcome == "accepted","window reuse");
+Check(!store.List().Single().Data.TryGetProperty("tag",out _),"no cross-window contamination");
+Check(store.Apply(Ev(1,"reset",start,"b")).Outcome == "accepted" && store.List().Length == 2,"independent streams");
+Check(store.Apply(Ev(1,"reset","""{"config":{"interface":"Unknown","window":{"key":"x"}}}""","c")).Outcome == "forbidden","allowlist");
+Check(store.Apply(Ev(2,"update","""{"data":[]}""","b")).Outcome == "invalid","malformed payload");
+Check(BlueMoonProfile.CreateProjections().SelectMany(p => store.List().SelectMany(p.Project)).Count() == 2,"projection routing");
+using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+await using var events = store.Subscribe(cancel.Token).GetAsyncEnumerator();
+Check(await events.MoveNextAsync() && await events.MoveNextAsync(),"initial snapshots");
+Check(store.Apply(Ev(2,"close","{}","b")).Outcome == "accepted","close accepted");
+Check(await events.MoveNextAsync() && events.Current.Status == "closed","live event");
+Console.WriteLine("All contract checks passed.");
+

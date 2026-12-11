@@ -1,0 +1,3 @@
+{"sourceId":"demo","sessionId":"round-1","streamId":"gps","sequence":1,"eventType":"reset","payload":{"config":{"interface":"Gps","window":{"key":"demo-gps"}},"data":{"tag":"DEMO","currentArea":"Test area","currentCoords":"1, 2, 1","power":1,"signals":[]}}}
+{"sourceId":"demo","sessionId":"round-1","streamId":"gps","sequence":2,"eventType":"update","payload":{"data":{"currentCoords":"2, 2, 1"}}}
+
