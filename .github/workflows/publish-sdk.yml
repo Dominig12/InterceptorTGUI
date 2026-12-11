@@ -25,7 +25,7 @@ jobs:
             echo "Expected major.minor in release-version-prefix.txt" >&2
             exit 1
           fi
-          version="$prefix.$GITHUB_RUN_NUMBER-preview.$GITHUB_RUN_ATTEMPT"
+          version="$prefix.$GITHUB_RUN_NUMBER-preview.1"
           echo "value=$version" >> "$GITHUB_OUTPUT"
           echo "Release version: $version"
 
@@ -52,23 +52,54 @@ jobs:
         with:
           name: InterceptorTGUI-NuGet
           path: release-packages
+      - name: Determine unpublished package versions
+        id: plan
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing=()
+          for id in InterceptorTGUI.Core InterceptorTGUI.Sdk InterceptorTGUI.Sdk.DependencyInjection; do
+            test -f "release-packages/$id.$SDK_VERSION.nupkg"
+            url="https://api.nuget.org/v3-flatcontainer/${id,,}/index.json"
+            index="$(mktemp)"
+            status="$(curl --silent --show-error --retry 3 --connect-timeout 15 --max-time 60 --output "$index" --write-out '%{http_code}' "$url")"
+            if [[ "$status" == 200 ]]; then
+              jq -e '.versions | type == "array"' "$index" >/dev/null
+              if jq -e --arg version "${SDK_VERSION,,}" '.versions | any(. == $version)' "$index" >/dev/null; then
+                echo "Already published: $id $SDK_VERSION"
+              else
+                missing+=("$id")
+              fi
+            elif [[ "$status" == 404 ]]; then
+              missing+=("$id")
+            else
+              echo "NuGet lookup failed: $id HTTP $status" >&2
+              exit 1
+            fi
+            rm -f "$index"
+          done
+          echo "missing=${missing[*]}" >> "$GITHUB_OUTPUT"
       - name: NuGet trusted publishing login
+        if: steps.plan.outputs.missing != ''
         id: nuget-login
         uses: NuGet/login@v1
         with:
           user: 1DarkWater1
-      - name: Publish verified packages to NuGet.org
+      - name: Publish only missing packages to NuGet.org
+        if: steps.plan.outputs.missing != ''
         env:
           NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+          MISSING_PACKAGES: ${{ steps.plan.outputs.missing }}
         shell: bash
         run: |
+          set -euo pipefail
           if [[ -z "$NUGET_API_KEY" ]]; then
             echo "Trusted Publishing did not return a temporary key." >&2
             exit 1
           fi
-          for id in InterceptorTGUI.Core InterceptorTGUI.Sdk InterceptorTGUI.Sdk.DependencyInjection; do
+          for id in $MISSING_PACKAGES; do
             dotnet nuget push "release-packages/$id.$SDK_VERSION.nupkg" \
-              --source "https://api.nuget.org/v3/index.json" --api-key "$NUGET_API_KEY"
+              --source "https://api.nuget.org/v3/index.json" --api-key "$NUGET_API_KEY" --skip-duplicate
           done
 
   github-release:
@@ -78,7 +109,7 @@ jobs:
       contents: write
     env:
       SDK_VERSION: ${{ needs.version.outputs.value }}
-      GH_TOKEN: ${{ github.token }}
+      GH_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/download-artifact@v4
@@ -94,9 +125,34 @@ jobs:
         run: |
           name="InterceptorTGUI-$SDK_VERSION-win-x64.zip"
           (cd distribution && tr -d '\r' < "$name.sha256" | sha256sum --check -)
-          gh release create "v$SDK_VERSION" \
-            --target "$GITHUB_SHA" --prerelease --title "InterceptorTGUI $SDK_VERSION" \
-            --generate-notes "distribution/$name" "distribution/$name.sha256" release-packages/*.nupkg
+          tag="v$SDK_VERSION"
+          assets=("distribution/$name" "distribution/$name.sha256" release-packages/*.nupkg)
+          if gh release view "$tag" --json isDraft,assets --jq '.' > existing-release.json 2>/dev/null; then
+            actual="$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)"
+            if [[ "$actual" != "$GITHUB_SHA" ]]; then
+              echo "Existing release tag points to another commit." >&2
+              exit 1
+            fi
+            if jq -e '.isDraft' existing-release.json >/dev/null; then
+              echo "Existing draft requires inspection before publishing; no files overwritten." >&2
+              exit 1
+            fi
+            for asset in "${assets[@]}"; do
+              filename="$(basename "$asset")"
+              jq -e --arg name "$filename" '.assets | any(.name == $name)' existing-release.json >/dev/null || {
+                echo "Existing release is incomplete: $filename. Inspect manually." >&2
+                exit 1
+              }
+            done
+            echo "Release already published; no assets overwritten."
+          else
+            if ! gh release create "$tag" \
+              --target "$GITHUB_SHA" --prerelease --title "InterceptorTGUI $SDK_VERSION" \
+              --notes "Verified Windows and SDK build from commit $GITHUB_SHA. NuGet version: $SDK_VERSION." "${assets[@]}"; then
+              echo "::error::Release creation failed. If GitHub returns 403 despite contents: write, configure a repository-scoped RELEASE_TOKEN with Contents and Workflows read/write; see docs/UPDATES.md."
+              exit 1
+            fi
+          fi
           {
             echo "## InterceptorTGUI $SDK_VERSION"
             echo "GitHub release: https://github.com/$GH_REPO/releases/tag/v$SDK_VERSION"

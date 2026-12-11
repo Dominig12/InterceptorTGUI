@@ -43,6 +43,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: synthetic-load-results
+          overwrite: true
           path: |
             load-results.txt
             http-load-results.txt
@@ -62,7 +63,11 @@ jobs:
           Get-ChildItem tools -Filter *.ps1 | ForEach-Object {
             $tokens = $null; $errors = $null
             [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$tokens,[ref]$errors)
-            if ($errors.Count) { throw ($errors | Out-String) }
+            if ($errors.Count) {
+              $file = $_.FullName
+              $details = ($errors | ForEach-Object { "Line $($_.Extent.StartLineNumber): $($_.Message)" }) -join [Environment]::NewLine
+              throw "PowerShell parse error in $file`n$details"
+            }
           }
       - uses: actions/download-artifact@v4
         with:
@@ -97,6 +102,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: InterceptorTGUI-win-x64
+          overwrite: true
           path: |
             artifacts/*.zip
             artifacts/*.sha256
@@ -121,5 +127,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: InterceptorTGUI-NuGet
+          overwrite: true
           path: artifacts/nuget/${{ env.SDK_VERSION }}/*.nupkg
           if-no-files-found: error
