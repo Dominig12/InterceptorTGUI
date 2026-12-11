@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>InterceptorTGUI — Interface Inspector</title>
+<link rel="stylesheet" href="/dashboard/style.css">
+<script defer src="/dashboard/model.js"></script>
+<script defer src="/dashboard/app.js"></script>
+</head>
+<body>
+<header class="header">
+  <div class="brand"><span class="brand-icon" aria-hidden="true">IT</span><div><h1>InterceptorTGUI</h1><p>Local interface inspector</p></div></div>
+  <div class="connection"><span id="connection" class="pill" role="status">Disconnected</span><span id="global-revision" class="muted">Revision —</span></div>
+</header>
+<section class="auth" aria-label="Connect to service">
+  <label for="key">Read key</label><input id="key" type="password" autocomplete="off" placeholder="Interceptor__ReadKey">
+  <button id="connect" class="primary">Connect</button><button id="disconnect" disabled>Disconnect</button>
+  <span class="muted">Local only · credentials held in memory</span>
+</section>
+<div id="error" class="notice" role="alert" hidden></div>
+<nav class="nav" aria-label="Dashboard views">
+  <button data-view="inspector" aria-pressed="true">Inspector</button>
+  <button data-view="catalog" aria-pressed="false">Catalog</button>
+  <button data-view="diagnostics" aria-pressed="false">Diagnostics</button>
+</nav>
+<main>
+<section id="inspector" class="workspace">
+  <aside class="sidebar">
+    <h2>Sources &amp; interfaces <span id="count" class="count">0</span></h2>
+    <label class="sr-only" for="search">Search interfaces</label>
+    <input id="search" type="search" placeholder="Search interfaces, sessions…">
+    <label class="check"><input id="show-closed" type="checkbox"> Include closed streams</label>
+    <div id="tree" class="tree"><p class="empty">Connect to the local service.</p></div>
+  </aside>
+  <article class="detail">
+    <div class="detail-head"><div><h2 id="interface-title">Interface inspector</h2><p id="identity" class="muted">Select an interface from the source tree.</p></div><span id="interface-status" class="pill">—</span></div>
+    <div id="metadata" class="metadata"></div>
+    <div class="toolbar">
+      <label for="revision">Revision</label><select id="revision" disabled><option value="live">Live</option></select>
+      <label for="section">Section</label><select id="section"><option value="data">Data</option><option value="config">Config</option><option value="shared">Shared</option></select>
+      <button id="copy" disabled>Copy JSON</button>
+    </div>
+    <div class="toolbar">
+      <label for="field-search">Search fields</label><input id="field-search" type="search" placeholder="Path or value">
+      <label class="check"><input id="diff" type="checkbox"> Compare with previous</label>
+    </div>
+    <p id="history-note" class="muted">Revision history is kept in this browser session only.</p>
+    <div id="json" class="json" aria-label="JSON inspector"><p class="empty">No interface selected.</p></div>
+  </article>
+</section>
+<section id="catalog" class="panel" hidden><div class="detail-head"><div><h2>Interface catalog</h2><p class="muted">Supported schema definitions and effective capture fields.</p></div><button id="catalog-refresh">Refresh</button></div><label class="sr-only" for="catalog-search">Search catalog</label><input id="catalog-search" type="search" placeholder="Filter catalog"><div id="catalog-list" class="catalog-list"></div></section>
+<section id="diagnostics" class="panel" hidden><div class="detail-head"><div><h2>Service diagnostics</h2><p class="muted">Live state and ingestion statistics · refresh every 3 seconds when visible.</p></div><button id="diagnostics-refresh">Refresh</button></div><div id="metrics" class="metrics"></div><pre id="diagnostics-json" class="json-raw"></pre></section>
+</main>
+<footer>Read-only dashboard · authorized exported data only · no persistent history</footer>
+</body></html>

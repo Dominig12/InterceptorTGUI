@@ -22,3 +22,5 @@ jobs:
           node-version: 22
       - run: node --test tests/cache-exporter.test.cjs
       - run: dotnet run --project tests/Interceptor.Sdk.Tests -c Release
+      - run: node --check Host/Dashboard/app.js
+      - run: node --test tests/dashboard.test.cjs

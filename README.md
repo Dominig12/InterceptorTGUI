@@ -79,3 +79,11 @@ Additional verification: `dotnet run --project tests/Interceptor.Sdk.Tests`.
 `GET /api/v1/catalog` lists the built-in versioned schemas with interface aliases, module, dataset, description, enablement and fields. `GET /api/v1/catalog/{name}` looks up a single built-in interface. Both require the read key. `InterceptorClient.GetCatalogAsync()` exposes the same typed metadata. The catalog describes supported display datasets; it does not grant capture permissions or imply an interface is currently open.
 
 Built-in defaults and projection registrations now originate in `BuiltInInterfaceCatalog` instead of duplicated host-side lists. Existing explicit allowlists and custom field configuration still take precedence for capture; custom interfaces outside the built-in registry remain available through generic ingestion when explicitly configured. Dataset schema version 1 describes the existing field projection (not a fully normalized game domain model). To add a built-in schema, register its definition and tests; no controller switch is needed.
+
+## Interface Inspector dashboard
+
+Open http://127.0.0.1:5000/ and enter the read key. Inspector consumes the authenticated state-feed endpoint using fetch streaming (no token in URL). Browse source / session / interface instances, search by identity, inspect flattened JSON paths in data/config/shared, pin a revision, compare with the previous retained revision in the same generation, or copy the selected section as JSON. Closed streams are hidden by default. Catalog and Diagnostics are separate views; diagnostics refresh while visible.
+
+History is bounded and browser-local: 12 revisions per stream, up to 256 retained revisions (subject to keeping the current revision), up to 32 closed streams retained. Disconnect or a new baseline clears the prior view. No credentials or payloads are persisted in localStorage or sent to external endpoints. Dashboard files are embedded in the host, with no npm install, CDN or separate server required. It does not configure capture permissions or modify game state.
+
+Run dashboard logic tests with `node --test tests/dashboard.test.cjs`; check browser script syntax with `node --check Host/Dashboard/app.js`.

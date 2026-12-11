@@ -166,26 +166,5 @@ api.MapGet("/events", async (HttpContext context, StateStore store) =>
     }
 });
 app.MapHub<StreamHub>("/stream");
-app.MapGet("/", () => Results.Content("""
-<!doctype html><html lang="en"><meta charset="utf-8"><title>InterceptorTGUI</title>
-<style>body{font:16px system-ui;max-width:900px;margin:4rem auto;padding:1rem;background:#111827;color:#e5e7eb}input,button{padding:.6rem}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
-<h1>InterceptorTGUI</h1><p>Local diagnostics. Read key stays in this page's memory.</p>
-<input id="key" type="password" placeholder="Read key" autocomplete="off">
-<button id="load">Refresh</button><pre id="output"></pre>
-<script>
-document.getElementById('load').onclick=async()=>{
- const out=document.getElementById('output');
- try {
- const headers={Authorization:'Bearer '+document.getElementById('key').value};
- const paths=['health','diagnostics','capabilities','catalog','modules','interfaces'];
- const result=await Promise.all(paths.map(async p=>{
- const r=await fetch('/api/v1/'+p,{headers,cache:'no-store'});
- if(!r.ok)throw Error(p+': '+r.status); return [p,await r.json()];
- }));
- out.textContent=JSON.stringify(Object.fromEntries(result),null,2);
- } catch(e){out.textContent=String(e);}
-};
-</script></html>
-""", "text/html"));
+app.MapDashboard();
 app.Run();
-
