@@ -22,7 +22,10 @@ public sealed class ResearchModule : IInterceptorModule
             "R&D server monitor"),Servers),
         DatasetRegistration.Create<ExperimentorReading>(new("research","experimentor",1,["Experimentor"],
             ["linked_console","loaded_item","is_relic","recently_experimented","boost_data"],
-            "Experimentor display"),Experimentor)
+            "Experimentor display"),Experimentor),
+        DatasetRegistration.Create<TelescienceReading>(new("research","telescience",1,["Telesci"],
+            ["telepad","inserted_gps","temp_msg","rotation","angle","power_possible","crystals","z_coord","last_tele_data"],
+            "Telescience telepad control display"),Telescience)
     });
 
     // BYOND sends empty associative lists as [] in some paths.
@@ -63,4 +66,11 @@ public sealed class ResearchModule : IInterceptorModule
         Flag(d,"linked_console"),Text(d,"loaded_item"),Flag(d,"is_relic"),
         Flag(d,"recently_experimented"),
         Objects(Get(d,"boost_data"),b=>new ResearchBoost(Text(b,"name"),Number(b,"points"),Text(b,"status"))));
+    private static TelescienceReading Telescience(JsonElement d) => new(
+        Flag(d,"telepad"),Flag(d,"inserted_gps"),Number(d,"rotation"),Number(d,"angle"),
+        Integer(d,"z_coord"),Integer(d,"crystals"),
+        ArrayOf(Get(d,"power_possible"),p=>p.ValueKind==JsonValueKind.Array&&p.GetArrayLength()==2&&
+            Integer(p[0]) is int power&&Integer(p[1]) is int state&&state is >=0 and <=2
+            ? new TelepadPowerOption(power,state) : null)?.OfType<TelepadPowerOption>().ToArray(),
+        ArrayOf(Get(d,"temp_msg"),Text),ArrayOf(Get(d,"last_tele_data"),Text));
 }

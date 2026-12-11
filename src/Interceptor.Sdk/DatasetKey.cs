@@ -16,4 +16,5 @@ public static class DatasetKeys
     public static DatasetKey<ResearchTechweb> Techweb { get; } = new("research","techweb");
     public static DatasetKey<ResearchServerStatus> ResearchServers { get; } = new("research","servers");
     public static DatasetKey<ExperimentorReading> Experimentor { get; } = new("research","experimentor");
+    public static DatasetKey<TelescienceReading> Telescience { get; } = new("research","telescience");
 }

@@ -18,3 +18,8 @@ public sealed record ResearchServerStatus(int? TotalServers,int? OnlineServers,i
 public sealed record ResearchBoost(string? Name,double? Points,string? Status);
 public sealed record ExperimentorReading(bool? LinkedConsole,string? LoadedItem,
     bool? IsRelic,bool? RecentlyExperimented,ResearchBoost[]? Boosts);
+
+public sealed record TelepadPowerOption(int Power,int State);
+public sealed record TelescienceReading(bool? TelepadLinked,bool? GpsInserted,
+    double? BearingDegrees,double? ElevationDegrees,int? Sector,int? Crystals,
+    TelepadPowerOption[]? PowerOptions,string?[]? Messages,string?[]? LastTeleportation);

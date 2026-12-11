@@ -93,7 +93,7 @@ def run():
                           for module in modules for d in module["datasets"]}
             assert registered == {(d["module"], d["name"], d["schemaVersion"], d["model"])
                                   for d in definitions}
-            assert len(registered) == 9
+            assert len(registered) == 10
             expect_status("/api/v1/module-catalog", 401)
             expect_status("/api/v1/openapi.json", 401)
             document = get("/api/v1/openapi.json")

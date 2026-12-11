@@ -119,7 +119,7 @@ try
 finally { Directory.Delete(settingsDirectory,true); }
 var normalizedStore = new StateStore(new TguiProtocol(), ["Gps","NtosAtmos","PowerMonitor"]);
 var datasets = new DatasetService(normalizedStore,BuiltInInterfaceCatalog.Create(),BlueMoonDatasets.Create());
-Check(datasets.List().Length == 9,"nine normalized dataset definitions");
+Check(datasets.List().Length == 10,"ten normalized dataset definitions");
 var gpsPayload = """{"config":{"interface":"Gps","window":{"key":"g"}},"data":{"tag":"A","currentCoords":"1, 2, 3","power":1,"signals":[]}}""";
 normalizedStore.Apply(Ev(1,"reset",gpsPayload));
 var gps = datasets.Read("navigation","gps").Single();
@@ -191,8 +191,8 @@ try
 }
 finally{Directory.Delete(replayDirectory,true);}
 var moduleCatalog=BlueMoonModules.Create();
-Check(moduleCatalog.Modules.Count==5&&moduleCatalog.Registrations.Count==9,"module composition");
-Check(moduleCatalog.Registry.Definitions.Count==9&&moduleCatalog.Normalizers().Count()==9,"single declaration supplies registry and normalizers");
+Check(moduleCatalog.Modules.Count==5&&moduleCatalog.Registrations.Count==10,"module composition");
+Check(moduleCatalog.Registry.Definitions.Count==10&&moduleCatalog.Normalizers().Count()==10,"single declaration supplies registry and normalizers");
 Check(moduleCatalog.Registrations.All(r=>r.Definition.SchemaVersion==r.Normalizer.SchemaVersion),"module schema versions consistent");
 var generatedDoc=DatasetOpenApi.Create(moduleCatalog);
 var schemas=generatedDoc["components"]!["schemas"]!.AsObject();

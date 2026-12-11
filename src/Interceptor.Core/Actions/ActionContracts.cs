@@ -1,0 +1,68 @@
+using System.Text.Json;
+
+namespace Interceptor.Core.Actions;
+
+/// <summary>One explicitly supported UI operation. Never a URL, script or arbitrary game message.</summary>
+public sealed record ActionDefinition(string InterfaceName,string Name,string? Parameter=null,
+    int? Minimum=null,int? Maximum=null,int[]? Choices=null);
+public sealed record ActionTarget(StreamIdentity Identity,long Generation,string InterfaceName,string WindowKey,
+    IReadOnlyList<string> Actions);
+public sealed record ActionRequest(Guid Id,StreamIdentity Identity,long Generation,string Action,JsonElement Parameters);
+public sealed record ActionReceipt(Guid Id,string State,string? Detail,DateTimeOffset CreatedAt,DateTimeOffset ExpiresAt);
+public sealed record ActionPoll(string SessionId,string StreamId,long Sequence,string InterfaceName,string WindowKey);
+public sealed record ActionDelivery(Guid Id,long Generation,long Sequence,string InterfaceName,string WindowKey,
+    string Action,JsonElement Parameters);
+public sealed record ActionReport(string SessionId,string StreamId,Guid Id,string State);
+
+public static class ActionCatalog
+{
+    // Match only the controls present in BlueMoon's Telesci.js and Gps.js.
+    public static IReadOnlyList<ActionDefinition> List() => [
+        new("Gps","power"),new("Gps","updating"),new("Gps","globalmode"),
+        new("Telesci","setRotation","ref",-900,900),
+        new("Telesci","setAngle","ref",1,90),
+        new("Telesci","setSector","ref",5,15),
+        new("Telesci","set_power","power",Choices:[5,10,20,25,30,40,50,80,100]),
+        new("Telesci","send"),new("Telesci","receive"),new("Telesci","recalibrate"),
+        new("Telesci","eject"),new("Telesci","eject_gps")
+    ];
+    public static ActionDefinition? Find(string name,string action)=>
+        List().FirstOrDefault(d=>d.InterfaceName==name&&d.Name==action);
+    public static bool ValidParameters(ActionDefinition definition,JsonElement parameters)
+    {
+        if(parameters.ValueKind!=JsonValueKind.Object)return false;
+        var properties=parameters.EnumerateObject().ToArray();
+        if(definition.Parameter is null)return properties.Length==0;
+        if(properties.Length!=1||properties[0].Name!=definition.Parameter||
+            properties[0].Value.ValueKind!=JsonValueKind.Number||
+            !properties[0].Value.TryGetInt32(out int value))return false;
+        return (definition.Minimum is null||value>=definition.Minimum.Value)&&
+            (definition.Maximum is null||value<=definition.Maximum.Value)&&
+            (definition.Choices is null||definition.Choices.Contains(value));
+    }
+    public static bool Interactive(InterfaceSnapshot snapshot)=>
+        snapshot.Status=="active"&&snapshot.Config.ValueKind==JsonValueKind.Object&&
+        snapshot.Config.TryGetProperty("status",out var status)&&status.ValueKind==JsonValueKind.Number&&
+        status.TryGetInt32(out var value)&&value==2;
+
+    public static bool Available(InterfaceSnapshot snapshot,ActionDefinition definition,JsonElement parameters)
+    {
+        if(!Interactive(snapshot)||snapshot.InterfaceName!=definition.InterfaceName||
+            !ValidParameters(definition,parameters))return false;
+        if(snapshot.InterfaceName!="Telesci")return true;
+        var data=snapshot.Data;
+        if(Datasets.DatasetJson.Flag(data,"telepad")!=true)return false;
+        if(definition.Name=="eject")return Datasets.DatasetJson.Integer(data,"crystals") is >0;
+        if(definition.Name=="eject_gps")return Datasets.DatasetJson.Flag(data,"inserted_gps")==true;
+        if(definition.Name=="set_power")
+        {
+            var power=parameters.GetProperty("power").GetInt32();
+            var options=Datasets.DatasetJson.Get(data,"power_possible");
+            return options.ValueKind==JsonValueKind.Array&&options.EnumerateArray().Any(p=>
+                p.ValueKind==JsonValueKind.Array&&p.GetArrayLength()==2&&
+                Datasets.DatasetJson.Integer(p[0])==power&&Datasets.DatasetJson.Integer(p[1]) is 1 or 2);
+        }
+        // Actual game validation, cooldown, resource checks and teleport outcome remain server-side.
+        return true;
+    }
+}
