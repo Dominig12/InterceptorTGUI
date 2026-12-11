@@ -1,6 +1,6 @@
 # InterceptorTGUI 2.0 — local aggregation foundation
 
-A read-only local aggregation host for explicitly authorized client-side exports and synthetic recordings. No game actions, automatic cache modification, or server permission bypass. The old PoC remains in Git history, but is no longer built or executed. Live DreamSeeker integration is **not included**; use a server-approved exporter or the replay fixture.
+A read-only local aggregation host for explicitly authorized client-side exports and synthetic recordings. No game actions or server permission bypass. On Windows the service can automatically modify compatible local DreamSeeker cache HTML to export explicitly authorized interface fields. Enable only on servers where this integration is permitted.
 
 ## Run (.NET 10 SDK, PowerShell)
 
@@ -11,7 +11,18 @@ $env:Interceptor__AllowedInterfaces__0 = "Gps"
 dotnet run --project InterceptorTGUI.csproj --no-launch-profile
 ```
 
-Open http://127.0.0.1:5000/ and enter the read key. In another terminal, set the same ingest key and run `./tools/replay.ps1`. The two keys are separate and must be at least 32 characters; there are no default keys. Only loopback is bound, cross-origin browser requests are rejected. Enable additional interfaces only when explicitly authorized by the server/operator.
+Open http://127.0.0.1:5000/ and enter the read key. The enabled cache injector starts automatically after Kestrel is ready when at least one authorized interface has a field policy. In another terminal, set the same ingest key and run `./tools/replay.ps1`. The two keys are separate and must be at least 32 characters; there are no default keys. Only loopback is bound, cross-origin browser requests are rejected. Enable additional interfaces only when explicitly authorized by the server/operator.
+
+## DreamSeeker cache source
+
+- Default path: Documents/BYOND/cache/tmp{processId}/tgui-window-*.html. Override the parent directory using Interceptor__Cache__Root.
+- Detects all DreamSeeker processes once per second; checks cache changes, patches only a recognized template, replaces its own old markers and restores the original text at normal shutdown when possible.
+- BlueMoon 516 profile uses the incoming-message observer present in tgui/public/tgui.html. Legacy profile recognizes the original Byond.parseJson declaration. Unknown templates remain unchanged. No browser settings, CSP or server-side code are modified.
+- The script is read-only and sends allowlisted interface state to /api/v1/capture over IPv4 loopback. An ephemeral write-only key is used for this route; reader and general ingest keys are never placed in the cache. Local browser origins (including file/null if enabled) are allowed only on capture; other API routes remain restricted. Disable file origins with Interceptor__Cache__AllowFileOrigin=false.
+- Export fields default to the explicitly selected supported interfaces (see Host/CacheCapturePolicy.cs). Add authorized fields for a new interface through Interceptor__Cache__Fields__InterfaceName__0, etc. Client identifiers, credentials and shared state are not exported by the cache source.
+- A per-page stream sends initial reset, merged updates, suspension and heartbeat; stale capture streams are closed after 60 seconds without observation and evicted later. Session identity corresponds to the local process/service instance, not a confirmed game round.
+- Existing loaded windows do not execute modified files retroactively. Reopen an interface or restart the client if needed. Cache regeneration can race discovery; unsupported cache paths or WebView network policy may prevent live capture. This must be verified on a real Windows client.
+- Set Interceptor__Cache__Enabled=false to disable patching. After abnormal termination, restart the service to replace stale markers (or clear the BYOND cache with the client closed). No automatic browser security bypass is attempted.
 
 ## Producer contract
 
@@ -38,5 +49,5 @@ dotnet build src/Interceptor.Sdk/Interceptor.Sdk.csproj
 dotnet run --project tests/Interceptor.Core.Tests
 ```
 
-The dependency-free executable checks exit nonzero on failure. CI runs all three commands. Current limits: no live capture adapter, no durable history, no automatic round detection, no multi-tenant isolation, no generated OpenAPI or reconnecting SDK yet. This is a working-scope foundation, not a complete production release.
+The dependency-free executable checks exit nonzero on failure. CI runs all three commands and `node --test tests/cache-exporter.test.cjs`. Current limits: live capture not yet validated on Windows, no durable history, no automatic round detection, no multi-tenant isolation, no generated OpenAPI or reconnecting SDK yet. This is a working-scope foundation, not a complete production release.
 

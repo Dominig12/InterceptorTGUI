@@ -17,4 +17,7 @@ jobs:
       - run: dotnet build InterceptorTGUI.csproj -c Release
       - run: dotnet build src/Interceptor.Sdk/Interceptor.Sdk.csproj -c Release
       - run: dotnet run --project tests/Interceptor.Core.Tests -c Release
-
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test tests/cache-exporter.test.cjs

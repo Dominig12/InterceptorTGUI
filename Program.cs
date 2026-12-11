@@ -25,6 +25,10 @@ foreach (var projection in BlueMoonProfile.CreateProjections())
     builder.Services.AddSingleton<IStateProjection>(projection);
 builder.Services.AddSingleton<Ingestion>();
 builder.Services.AddHostedService<Ingestion>(sp => sp.GetRequiredService<Ingestion>());
+var capturePolicy = new CacheCapturePolicy(options.GetSection("Cache"), allowed);
+builder.Services.AddSingleton(capturePolicy);
+builder.Services.AddHostedService<CacheInjector>();
+builder.Services.AddHostedService<CaptureExpiry>();
 builder.Services.AddSignalR(o => { o.MaximumReceiveMessageSize = 16384; o.EnableDetailedErrors = false; });
 var app = builder.Build();
 
@@ -32,6 +36,33 @@ var app = builder.Build();
 // Reject browser cross-origin access; no permissive CORS.
 app.Use(async (context, next) =>
 {
+    if (string.Equals(context.Request.Path.Value, "/api/v1/capture", StringComparison.OrdinalIgnoreCase))
+    {
+        if (!capturePolicy.Enabled || capturePolicy.Fields.Count == 0)
+        { context.Response.StatusCode = 404; return; }
+        var origin = context.Request.Headers.Origin.ToString();
+        if (origin.Length != 0)
+        {
+            if (!capturePolicy.AllowsOrigin(origin))
+            { context.Response.StatusCode = 403; return; }
+            context.Response.Headers["Access-Control-Allow-Origin"] = origin;
+            context.Response.Headers["Vary"] = "Origin";
+            context.Response.Headers["Access-Control-Allow-Methods"] = "POST, OPTIONS";
+            context.Response.Headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type";
+            if (context.Request.Headers["Access-Control-Request-Private-Network"] == "true")
+                context.Response.Headers["Access-Control-Allow-Private-Network"] = "true";
+        }
+        if (HttpMethods.IsOptions(context.Request.Method))
+        { context.Response.StatusCode = 204; return; }
+        if (!HttpMethods.IsPost(context.Request.Method))
+        { context.Response.StatusCode = 405; return; }
+        var auth = context.Request.Headers.Authorization.ToString();
+        if (!auth.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ||
+            !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(auth[7..]), Encoding.UTF8.GetBytes(capturePolicy.Key)))
+        { context.Response.StatusCode = 401; return; }
+        await next();
+        return;
+    }
     if (context.Request.Headers.ContainsKey("Origin"))
     {
         var origin = context.Request.Headers.Origin.ToString();
@@ -55,6 +86,21 @@ var api = app.MapGroup("/api/v1");
 api.MapPost("/ingest", async (SourceEvent value, Ingestion ingress, CancellationToken ct) =>
 {
     var result = await ingress.SubmitAsync(value, ct);
+    var code = result.Outcome switch
+    {
+        "accepted" or "duplicate" => 200,
+        "forbidden" => 403,
+        "reset_required" => 409,
+        "capacity" or "busy" => 429,
+        _ => 400
+    };
+    return Results.Json(result, statusCode: code);
+});
+api.MapPost("/capture", async (SourceEvent value, CacheCapturePolicy policy, Ingestion ingress, CancellationToken ct) =>
+{
+    var filtered = policy.Filter(value);
+    if (filtered is null) return Results.StatusCode(403);
+    var result = await ingress.SubmitAsync(filtered, ct);
     var code = result.Outcome switch
     {
         "accepted" or "duplicate" => 200,

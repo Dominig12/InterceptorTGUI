@@ -36,5 +36,17 @@ await using var events = store.Subscribe(cancel.Token).GetAsyncEnumerator();
 Check(await events.MoveNextAsync() && await events.MoveNextAsync(),"initial snapshots");
 Check(store.Apply(Ev(2,"close","{}","b")).Outcome == "accepted","close accepted");
 Check(await events.MoveNextAsync() && events.Current.Status == "closed","live event");
+var modern = "<script>window.__recordIncomingTguiMessage__ = function (message) { return message; };</script>";
+Check(CachePatch.TryPatch(modern, "window.__interceptorTguiObserve=function(){};", out var patched, out var profile)
+    && profile == "bluemoon-516" && patched.Contains("window.__interceptorTguiObserve(message)"),"modern cache patch");
+Check(CachePatch.TryPatch(patched,"window.__interceptorTguiObserve=function(){};",out var patchedAgain,out _)
+    && patchedAgain == patched,"patch is idempotent");
+Check(CachePatch.TryRemove(patched,out var restored) && restored == modern,"restore original");
+Check(CachePatch.TryPatch(patched,"window.__interceptorTguiObserve=function(){return 2;};",out var replaced,out _)
+    && replaced.Contains("return 2;") && !replaced.Contains("function(){};"),"replace previous exporter");
+Check(CachePatch.TryPatch("<script>var message = Byond.parseJson(rawMessage);</script>","void 0;",out _,out var legacy)
+    && legacy == "legacy","legacy cache patch");
+Check(!CachePatch.TryPatch("<script>unknown();</script>","void 0;",out var unchanged,out _) &&
+    unchanged == "<script>unknown();</script>","unknown template unchanged");
 Console.WriteLine("All contract checks passed.");
 

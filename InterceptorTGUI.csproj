@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Include="Program.cs" />
     <Compile Include="Host/**/*.cs" />
+    <EmbeddedResource Include="Host/CacheExporter.js" LogicalName="InterceptorTGUI.CacheExporter.js" />
     <ProjectReference Include="src/Interceptor.Core/Interceptor.Core.csproj" />
   </ItemGroup>
   <ItemGroup>

@@ -111,6 +111,27 @@ public sealed class StateStore
         }
     }
 
+    // Only selected live sources are expired; replay and other explicit exporters are unaffected.
+    public void ExpireSource(string sourceId, TimeSpan inactiveFor, TimeSpan retainClosedFor)
+    {
+        lock (gate)
+        {
+            var now = clock.GetUtcNow();
+            foreach (var state in states.Values.Where(x => x.Identity.SourceId == sourceId).ToArray())
+            {
+                if (state.Status == "closed")
+                {
+                    if (now - state.ObservedAt >= retainClosedFor) states.Remove(state.Identity);
+                    continue;
+                }
+                if (now - state.ObservedAt < inactiveFor) continue;
+                var empty = JsonValues.Freeze(new JsonObject());
+                Publish(state with { Status = "closed", Revision = ++revision, ObservedAt = now,
+                    DataUpdatedAt = null, Data = empty, Shared = empty });
+            }
+        }
+    }
+
     private static bool ValidId(string? value) =>
         !string.IsNullOrWhiteSpace(value) && value.Length <= 160 && !value.Any(char.IsControl);
 

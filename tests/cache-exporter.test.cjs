@@ -1,0 +1,64 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const script = fs.readFileSync('Host/CacheExporter.js','utf8');
+const settings = {endpoint:'http://127.0.0.1:5000/api/v1/capture',key:'test',session:'test-session',
+  fields:{Gps:['tag','currentCoords','signals']}};
+function setup() {
+  const calls = [], timers = [], handlers = {};
+  const window = {Byond:{parseJson:JSON.parse},addEventListener:(name,fn)=>handlers[name]=fn};
+  let responder = () => Promise.resolve({ok:true,status:200});
+  const context = vm.createContext({window,fetch:(url,opts)=>{
+    calls.push({url,headers:opts.headers,body:JSON.parse(opts.body)});
+    return responder();
+  },setInterval:fn=>timers.push(fn),setTimeout,clearTimeout});
+  vm.runInContext(script.replace('/*__INTERCEPTOR_CONFIG__*/null',JSON.stringify(settings)),context);
+  return {calls,timers,handlers,observe:window.__interceptorTguiObserve,respond:fn=>responder=fn};
+}
+const flush = () => new Promise(resolve=>setImmediate(resolve));
+const update = (data, name='Gps',key='g1') => ({type:'update',payload:{
+  config:{interface:name,window:{key},client:{computer_id:'private'}},data}});
+test('initial, partial, ignored fields, lifecycle and heartbeat',async()=>{
+  const s=setup();
+  s.observe(JSON.stringify(update({tag:'A',currentCoords:'1, 2, 1',token:'private',signals:[{tag:'x',token:'private'}]})));
+  await flush();
+  assert.equal(s.calls[0].body.eventType,'reset');
+  assert.equal(s.calls[0].body.payload.config.client,undefined);
+  assert.equal(s.calls[0].body.payload.data.token,undefined);
+  assert.equal(s.calls[0].body.payload.data.signals[0].token,undefined);
+  s.observe(update({currentCoords:'2, 2, 1'})); await flush();
+  assert.equal(s.calls[1].body.payload.data.tag,'A');
+  assert.equal(s.calls[1].body.eventType,'update');
+  s.timers[0](); await flush();
+  assert.equal(s.calls[2].body.eventType,'heartbeat');
+  s.observe({type:'suspend'}); await flush();
+  assert.equal(s.calls[3].body.eventType,'suspend');
+  s.observe(update({currentCoords:'3, 2, 1'},'Gps','g2')); await flush();
+  assert.equal(s.calls[4].body.eventType,'reset');
+  assert.equal(s.calls[4].body.payload.data.tag,undefined);
+  s.observe(update({tag:'hidden'},'Unapproved')); await flush();
+  assert.equal(s.calls[5].body.eventType,'suspend');
+  assert.equal(s.calls.length,6);
+});
+test('coalescing retains final state while request is pending',async()=>{
+  const s=setup(); let release;
+  s.respond(()=>new Promise(r=>release=r));
+  s.observe(update({tag:'A'}));
+  s.observe(update({currentCoords:'1, 1, 1'}));
+  s.observe(update({currentCoords:'2, 1, 1'}));
+  assert.equal(s.calls.length,1);
+  s.respond(()=>Promise.resolve({ok:true,status:200}));
+  release({ok:true,status:200}); await flush();
+  assert.equal(s.calls.length,2);
+  assert.equal(s.calls[1].body.payload.data.tag,'A');
+  assert.equal(s.calls[1].body.payload.data.currentCoords,'2, 1, 1');
+});
+test('conflict resynchronizes with a reset',async()=>{
+  const s=setup(); let n=0;
+  s.respond(()=>Promise.resolve(++n===2?{ok:false,status:409}:{ok:true,status:200}));
+  s.observe(update({tag:'A'})); await flush();
+  s.observe(update({currentCoords:'2, 1, 1'})); await flush(); await flush();
+  assert.equal(s.calls[2].body.eventType,'reset');
+  assert.equal(s.calls[2].body.payload.data.tag,'A');
+});
