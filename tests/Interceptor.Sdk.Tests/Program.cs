@@ -88,13 +88,19 @@ Check(await dw.MoveNextAsync()&&!dw.Current.IsSynchronized,"dataset watch reconn
 Check(await dw.MoveNextAsync()&&dw.Current.IsSynchronized&&datasetHandler.Calls==2,"dataset watch resynchronized");
 using var actionHandler=new ActionDemoHandler();
 using var actionHttp=new HttpClient(actionHandler){BaseAddress=new Uri("http://127.0.0.1:5000")};
-var actionClient=new InterceptorActionClient(actionHttp,"action-test");
+var unified=new InterceptorClient(actionHttp,"read-test","action-test");
+Check(unified.CanSubmitActions&&!client.CanSubmitActions,"optional action credentials");
+try { _=client.Actions; throw new Exception("Read-only client exposed actions"); }
+catch(InvalidOperationException) {}
+var actionClient=unified.Actions;
 var actionTarget=new ActionTarget(id,1,"Telesci","w",["setAngle"]);
 using var actionCt=new CancellationTokenSource(TimeSpan.FromSeconds(5));
-var receipt=await actionClient.SetElevationAsync(actionTarget,60,actionCt.Token);
+await using var actionWatch=unified.WatchAsync(actionCt.Token).GetAsyncEnumerator();
+Check(await actionWatch.MoveNextAsync()&&actionWatch.Current.Kind=="reset","unified read stream");
+var receipt=await unified.SetElevationAsync(actionTarget,60,actionCt.Token);
 Check(receipt.State=="queued","typed action submission");
 receipt=await actionClient.WaitAsync(receipt,actionCt.Token);
-Check(receipt.State=="dispatched"&&actionHandler.Posts==1,"action receipt polled without duplicate submission");
+Check(receipt.State=="dispatched"&&actionHandler.Posts==1,"action receipt streamed without duplicate submission");
 Console.WriteLine("SDK checks passed.");
 
 sealed class DemoHandler(InterfaceSnapshot snapshot) : HttpMessageHandler
@@ -135,6 +141,11 @@ sealed class ActionDemoHandler : HttpMessageHandler
     public int Posts {get;private set;}
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
     {
+        if(request.RequestUri?.AbsolutePath=="/api/v1/state-feed")
+        {
+            if(request.Headers.Authorization?.Parameter!="read-test")throw new Exception("Wrong read key");
+            return new(HttpStatusCode.OK){Content=new StringContent("data: {\"kind\":\"reset\",\"revision\":0}\n\n",Encoding.UTF8,"text/event-stream")};
+        }
         if(request.Headers.Authorization?.Parameter!="action-test")throw new Exception("Wrong action key");
         if(request.Method==HttpMethod.Post&&request.RequestUri?.AbsolutePath=="/api/v1/actions")
         {
@@ -145,6 +156,11 @@ sealed class ActionDemoHandler : HttpMessageHandler
                 command.Generation!=1||command.Id==Guid.Empty)throw new Exception("Wrong typed action");
             receipt=new(command.Id,"queued",null,DateTimeOffset.UtcNow,DateTimeOffset.UtcNow.AddSeconds(10));
             return new(HttpStatusCode.Accepted){Content=JsonContent.Create(receipt)};
+        }
+        if(receipt is not null&&request.Method==HttpMethod.Get&&request.RequestUri?.AbsolutePath=="/api/v1/actions/"+receipt.Id.ToString("D")+"/feed")
+        {
+            var json=new JsonSerializerOptions(JsonSerializerDefaults.Web);
+            return new(HttpStatusCode.OK){Content=new StringContent("data: "+JsonSerializer.Serialize(receipt with{State="dispatched"},json)+"\n\n",Encoding.UTF8,"text/event-stream")};
         }
         if(receipt is not null&&request.Method==HttpMethod.Get&&request.RequestUri?.AbsolutePath=="/api/v1/actions/"+receipt.Id.ToString("D"))
             return new(HttpStatusCode.OK){Content=JsonContent.Create(receipt with{State="dispatched"})};

@@ -5,6 +5,25 @@ namespace Interceptor.Sdk;
 /// <summary>Typed methods for the visible Telesci controls. Each command targets an open window.</summary>
 public static class TelescienceActions
 {
+    public static Task<ActionReceipt> SetBearingAsync(this InterceptorClient client,ActionTarget target,int degrees,CancellationToken ct=default)
+        =>client.Actions.SetBearingAsync(target,degrees,ct);
+    public static Task<ActionReceipt> SetElevationAsync(this InterceptorClient client,ActionTarget target,int degrees,CancellationToken ct=default)
+        =>client.Actions.SetElevationAsync(target,degrees,ct);
+    public static Task<ActionReceipt> SetSectorAsync(this InterceptorClient client,ActionTarget target,int sector,CancellationToken ct=default)
+        =>client.Actions.SetSectorAsync(target,sector,ct);
+    public static Task<ActionReceipt> SetPowerAsync(this InterceptorClient client,ActionTarget target,int power,CancellationToken ct=default)
+        =>client.Actions.SetPowerAsync(target,power,ct);
+    public static Task<ActionReceipt> SendAsync(this InterceptorClient client,ActionTarget target,CancellationToken ct=default)
+        =>client.Actions.SendAsync(target,ct);
+    public static Task<ActionReceipt> ReceiveAsync(this InterceptorClient client,ActionTarget target,CancellationToken ct=default)
+        =>client.Actions.ReceiveAsync(target,ct);
+    public static Task<ActionReceipt> RecalibrateAsync(this InterceptorClient client,ActionTarget target,CancellationToken ct=default)
+        =>client.Actions.RecalibrateAsync(target,ct);
+    public static Task<ActionReceipt> EjectCrystalsAsync(this InterceptorClient client,ActionTarget target,CancellationToken ct=default)
+        =>client.Actions.EjectCrystalsAsync(target,ct);
+    public static Task<ActionReceipt> EjectGpsAsync(this InterceptorClient client,ActionTarget target,CancellationToken ct=default)
+        =>client.Actions.EjectGpsAsync(target,ct);
+
     private static Task<ActionReceipt> Submit(InterceptorActionClient client,ActionTarget target,
         string name,object? parameters,CancellationToken ct)
     {

@@ -296,6 +296,29 @@ api.MapPost("/actions", (ActionRequest request, ActionBroker broker) =>
 });
 api.MapGet("/actions/{id:guid}", (Guid id,ActionBroker broker) =>
     broker.Get(id) is {} receipt?Results.Ok(receipt):Results.NotFound());
+api.MapGet("/actions/{id:guid}/feed", async (Guid id,HttpContext context,ActionBroker broker) =>
+{
+    var observation=broker.Observe(id);
+    if(observation.Receipt is null){context.Response.StatusCode=404;return;}
+    context.Response.ContentType="text/event-stream";
+    context.Response.Headers.CacheControl="no-store";
+    var ct=context.RequestAborted;
+    var json=new JsonSerializerOptions(JsonSerializerDefaults.Web);
+    ActionReceipt? previous=null;
+    while(observation.Receipt is {} receipt)
+    {
+        if(receipt!=previous)
+        {
+            await context.Response.WriteAsync("data: "+JsonSerializer.Serialize(receipt,json)+"\n\n",ct);
+            await context.Response.Body.FlushAsync(ct);
+            previous=receipt;
+        }
+        if(receipt.State is not ("queued" or "delivered"))return;
+        try { await observation.Changed.WaitAsync(TimeSpan.FromMilliseconds(500),ct); }
+        catch(TimeoutException) { }
+        observation=broker.Observe(id);
+    }
+});
 api.MapPost("/capture/actions/poll", (ActionPoll poll,ActionBroker broker) =>
     broker.Enabled && broker.Poll(poll) is {} delivery?Results.Ok(delivery):Results.NoContent());
 api.MapPost("/capture/actions/report", (ActionReport report,ActionBroker broker) =>

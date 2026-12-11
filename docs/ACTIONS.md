@@ -26,6 +26,7 @@ All public action endpoints use Bearer ActionKey, not ReadKey:
 | GET | /api/v1/actions/targets |
 | POST | /api/v1/actions |
 | GET | /api/v1/actions/{id} |
+| GET | /api/v1/actions/{id}/feed (SSE, current receipt then changes until terminal) |
 
 POST body: id (UUID), identity (sourceId/sessionId/streamId), generation, action, parameters (object). Read targets before submission. The response is 202 for a stored command and 409 for a rejected request. The receipt state is queued, delivered, dispatched, rejected, expired or unknown. Dispatched indicates that a local control event was invoked, NOT that the server accepted the action or that a teleport succeeded. Confirm results with subsequent dataset updates. Do not send further dependent commands until the previous command and expected state have been reconciled. The current OpenAPI document describes the existing read endpoints only.
 
@@ -55,16 +56,16 @@ using var http = new HttpClient(new HttpClientHandler
     AllowAutoRedirect = false,
     UseProxy = false,
     UseCookies = false
-}) { BaseAddress = new Uri("http://127.0.0.1:5000"), Timeout = TimeSpan.FromSeconds(10) };
+}) { BaseAddress = new Uri("http://127.0.0.1:5000"), Timeout = Timeout.InfiniteTimeSpan };
 
-var input = new InterceptorActionClient(http, actionKey);
-var targets = await input.GetTargetsAsync(ct);
+var client = new InterceptorClient(http, readKey, actionKey);
+var targets = await client.Actions.GetTargetsAsync(ct);
 // Choose explicitly if more than one console is open.
 var target = targets.Single(t => t.InterfaceName == "Telesci");
-var receipt = await input.SetElevationAsync(target, 45, ct);
-receipt = await input.WaitAsync(receipt, ct);
+var receipt = await client.SetElevationAsync(target, 45, ct);
+receipt = await client.Actions.WaitAsync(receipt, ct);
 Console.WriteLine(receipt.State);
-// Read DatasetKeys.Telescience with a separate read client to verify the result.
+// Use client.WatchDatasetAsync(DatasetKeys.Telescience, ct) to observe state independently.
 ```
 
-The optional DI package also provides AddInterceptorActionClient(uri, actionKey). The standalone action client is separate so existing read-only consumers do not gain write credentials. The overload accepting ActionRequest allows caller-defined command IDs. Do not automatically retry on ambiguous transport failures. Cancellation of WaitAsync cancels waiting only, not a delivered command.
+Register one client with AddInterceptorClient(uri, readKey, actionKey). Omitting ActionKey preserves read-only behavior. Existing standalone action clients and DI registrations remain compatible. WatchActionAsync(id, ct) observes an individual receipt via ActionKey-authenticated SSE; WaitAsync uses SSE with a GET fallback for older hosts or interrupted streams. Use cancellation deadlines for ordinary requests and long-lived subscriptions independently. The overload accepting ActionRequest allows caller-defined command IDs. Do not automatically retry on ambiguous transport failures. Cancellation of WaitAsync cancels waiting only, not a delivered command.

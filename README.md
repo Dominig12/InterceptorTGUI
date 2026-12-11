@@ -242,4 +242,4 @@ Each push to master now triggers Publish SDK and Windows release. The common ver
 
 ## Optional input API
 
-Telescience (Telesci) is available as research/telescience. Explicitly enabled installations can submit bounded, allowlisted commands to an interactive visible TGUI window via a distinct ActionKey and InterceptorActionClient. See [action API and SDK](docs/ACTIONS.md). Existing installations remain read-only by default. Replay remains read-only. Receipt dispatch is not confirmation from the game server.
+Telescience (Telesci) is available as research/telescience. Explicitly enabled installations can submit bounded, allowlisted commands to an interactive visible TGUI window via a distinct ActionKey and unified InterceptorClient.Actions. See [action API and SDK](docs/ACTIONS.md). Existing installations remain read-only by default. Replay remains read-only. Receipt dispatch is not confirmation from the game server.
