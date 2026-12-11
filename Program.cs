@@ -293,8 +293,7 @@ api.MapGet("/datasets/{module}/{name}/feed", async (string module,string name,Ht
 });
 api.MapGet("/openapi.json", () => Results.Json(openApi));
 api.MapGet("/module-catalog", (ModuleCatalog catalog) => Results.Ok(catalog.Modules));
-var productVersion = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
-    .InformationalVersion.Split('+')[0] ?? "unknown";
+var productVersion = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "unknown";
 api.MapGet("/health", () => Results.Ok(new { status = "running", version = productVersion, protocolVersion = 1, mode=replay is null?"live":"replay" }));
 api.MapGet("/replay-status", (HttpContext context) =>
 {
