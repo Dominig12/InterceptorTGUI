@@ -110,6 +110,8 @@ def run():
             expect_status("/api/v1/health", 401)
             expect_status("/api/v1/ingest", 403, ingest, b"{}")
             expect_status("/api/v1/capture", 403, ingest, b"{}")
+            expect_status("/api/v1/actions/targets", 403)
+            expect_status("/api/v1/capture/actions/poll", 403, ingest, b"{}")
             assert get("/api/v1/source-health")["discoveryStatus"] == "disabled"
             with request("/", None) as response:
                 assert b"REPLAY MODE" in response.read()

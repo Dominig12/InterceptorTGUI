@@ -72,6 +72,10 @@ def run():
                 assert get(conn, "/api/v1/source-health")["discoveryStatus"] == "disabled"
                 assert call(conn, "GET", "/api/v1/interfaces", None)[0] == 401
                 assert call(conn, "POST", "/api/v1/ingest", reader, {})[0] == 401
+                assert call(conn, "GET", "/api/v1/actions/targets", reader)[0] == 404
+                spoof = event(0, 1, "reset", {})
+                spoof["sourceId"] = "dreamseeker-cache"
+                assert call(conn, "POST", "/api/v1/ingest", writer, spoof)[0] == 403
                 for index in range(STREAMS):
                     send(conn, event(index, 1, "reset", {
                         "config": {"interface": "Gps", "window": {"key": f"demo-{index}"}},

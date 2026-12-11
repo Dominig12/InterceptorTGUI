@@ -101,4 +101,4 @@ Package visibility, licensing and trusted policies remain owner-controlled.
 
 ## Optional input client
 
-The SDK provides InterceptorActionClient and typed TelescienceActions methods. Configure a separate ActionKey and use AddInterceptorActionClient with the DI package. See [action API](ACTIONS.md) for local opt-in, supported operations and receipt semantics. A dispatched receipt is not game-server success.
+The SDK provides InterceptorActionClient and typed TelescienceActions methods. Configure a separate ActionKey and use AddInterceptorActionClient with the DI package. See [action API](https://github.com/Dominig12/InterceptorTGUI/blob/master/docs/ACTIONS.md) for local opt-in, supported operations and receipt semantics. A dispatched receipt is not game-server success.

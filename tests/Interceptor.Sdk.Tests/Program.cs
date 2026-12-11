@@ -2,6 +2,8 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Interceptor.Core;
+using Interceptor.Core.Actions;
+using System.Net.Http.Json;
 using Interceptor.Core.Datasets;
 using Interceptor.Sdk;
 
@@ -84,6 +86,15 @@ Check(await dw.MoveNextAsync()&&dw.Current.IsSynchronized,"dataset watch ready")
 Check(await dw.MoveNextAsync()&&!dw.Current.IsSynchronized,"dataset watch disconnect");
 Check(await dw.MoveNextAsync()&&!dw.Current.IsSynchronized,"dataset watch reconnect reset");
 Check(await dw.MoveNextAsync()&&dw.Current.IsSynchronized&&datasetHandler.Calls==2,"dataset watch resynchronized");
+using var actionHandler=new ActionDemoHandler();
+using var actionHttp=new HttpClient(actionHandler){BaseAddress=new Uri("http://127.0.0.1:5000")};
+var actionClient=new InterceptorActionClient(actionHttp,"action-test");
+var actionTarget=new ActionTarget(id,1,"Telesci","w",["setAngle"]);
+using var actionCt=new CancellationTokenSource(TimeSpan.FromSeconds(5));
+var receipt=await actionClient.SetElevationAsync(actionTarget,60,actionCt.Token);
+Check(receipt.State=="queued","typed action submission");
+receipt=await actionClient.WaitAsync(receipt,actionCt.Token);
+Check(receipt.State=="dispatched"&&actionHandler.Posts==1,"action receipt polled without duplicate submission");
 Console.WriteLine("SDK checks passed.");
 
 sealed class DemoHandler(InterfaceSnapshot snapshot) : HttpMessageHandler
@@ -115,5 +126,28 @@ sealed class DatasetDemoHandler(DatasetRecord<GpsReading> snapshot):HttpMessageH
         var body=string.Concat(frames.Select(x=>"data: "+JsonSerializer.Serialize(x,options)+"\n\n"));
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
         {Content=new StringContent(body,Encoding.UTF8,"text/event-stream")});
+    }
+}
+
+sealed class ActionDemoHandler : HttpMessageHandler
+{
+    private ActionReceipt? receipt;
+    public int Posts {get;private set;}
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
+    {
+        if(request.Headers.Authorization?.Parameter!="action-test")throw new Exception("Wrong action key");
+        if(request.Method==HttpMethod.Post&&request.RequestUri?.AbsolutePath=="/api/v1/actions")
+        {
+            Posts++;
+            var command=await request.Content!.ReadFromJsonAsync<ActionRequest>(cancellationToken:ct)
+                ??throw new Exception("Missing command");
+            if(command.Action!="setAngle"||command.Parameters.GetProperty("ref").GetInt32()!=60||
+                command.Generation!=1||command.Id==Guid.Empty)throw new Exception("Wrong typed action");
+            receipt=new(command.Id,"queued",null,DateTimeOffset.UtcNow,DateTimeOffset.UtcNow.AddSeconds(10));
+            return new(HttpStatusCode.Accepted){Content=JsonContent.Create(receipt)};
+        }
+        if(receipt is not null&&request.Method==HttpMethod.Get&&request.RequestUri?.AbsolutePath=="/api/v1/actions/"+receipt.Id.ToString("D"))
+            return new(HttpStatusCode.OK){Content=JsonContent.Create(receipt with{State="dispatched"})};
+        throw new Exception("Unexpected action route");
     }
 }

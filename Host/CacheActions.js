@@ -10,7 +10,16 @@
   }
   function ready() {
     var c=current();
-    return c && document.visibilityState !== 'hidden' && (c.name==='Gps'||c.name==='Telesci') ? c : null;
+    if(!c||document.visibilityState==='hidden'||(c.name!=='Gps'&&c.name!=='Telesci'))return null;
+    // The observer runs before the app reducer. Confirm the currently rendered backend
+    // is interactive too; a pending/suspended/new window must never receive the old action.
+    try{
+      var store=window.__store__,backend=store&&store.getState().backend;
+      var config=backend&&backend.config;
+      if(!config||backend.suspended||backend.suspending||config.status!==2||
+          config.interface!==c.name||!config.window||config.window.key!==c.key)return null;
+    }catch(_){return null;}
+    return c;
   }
   function matches(command,context) {
     var c=ready();

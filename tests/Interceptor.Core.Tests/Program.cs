@@ -294,6 +294,17 @@ actionState.Apply(new(actionIdentity.SourceId,actionIdentity.SessionId,actionIde
 Check(actions.Get(pendingAction.Id)?.State=="expired"&&actions.Poll(actionPoll) is null,"close invalidates queued command");
 var tel=normalizers.Single(n=>n.Module=="research"&&n.Name=="telescience").Normalize(actionPayload.GetProperty("data"));
 Check(tel.GetProperty("bearingDegrees").GetDouble()==12&&tel.GetProperty("powerOptions").GetArrayLength()==3,"Telescience normalized values");
+var timeoutClock=new CaptureTestClock();
+var timeoutState=new StateStore(new TguiProtocol(),["Telesci"],clock:timeoutClock);
+timeoutState.Apply(new(actionIdentity.SourceId,actionIdentity.SessionId,actionIdentity.StreamId,1,"reset",actionPayload));
+var timeoutActions=new ActionBroker(timeoutState,true,"capture-test","instance-",["Telesci"],timeoutClock);
+timeoutActions.Poll(actionPoll);
+var timeoutCommand=actionRequest with{Id=Guid.NewGuid()};
+Check(timeoutActions.Submit(timeoutCommand).State=="queued"&&timeoutActions.Poll(actionPoll)?.Id==timeoutCommand.Id,
+    "delivery pending report");
+timeoutClock.Advance(TimeSpan.FromSeconds(11));
+Check(timeoutActions.Get(timeoutCommand.Id)?.State=="unknown"&&timeoutActions.Poll(actionPoll) is null,
+    "ambiguous delivery never retried");
 Console.WriteLine("All contract checks passed.");
 
 sealed class CaptureTestClock : TimeProvider

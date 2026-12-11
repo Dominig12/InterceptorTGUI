@@ -29,7 +29,7 @@ with zipfile.ZipFile(archive) as z:
         with z.open(names[path]) as stream:
             assert hashlib.file_digest(stream, "sha256").hexdigest() == digest, path
     for name in ("InterceptorTGUI.exe", "recorder/Interceptor.Recorder.exe", "update.ps1",
-                 "tools/start.ps1", "tools/setup.ps1", "tools/tray.ps1", "UPDATES.md",
+                 "tools/start.ps1", "tools/setup.ps1", "tools/tray.ps1", "UPDATES.md", "ACTIONS.md",
                  "replay-gps.json", "replay-research.json"):
         assert name.casefold() in entries, name
     for package in ("InterceptorTGUI.Core", "InterceptorTGUI.Sdk", "InterceptorTGUI.Sdk.DependencyInjection"):

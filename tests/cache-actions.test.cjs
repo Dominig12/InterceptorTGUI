@@ -13,10 +13,12 @@ function fixture(action,parameters,options={}){
   const container={querySelectorAll:()=>[control]};
   const title={...control,textContent:'Set Power',closest:()=>container};
   const document={visibilityState:'visible',activeElement:null,querySelectorAll:()=>[title]};
-  const window={getComputedStyle:()=>({visibility:'visible',display:'block'})};
+  const window={getComputedStyle:el=>({visibility:'visible',display:el.hidden?'none':'block'}),
+    __store__:{getState:()=>({backend:{config:{interface:'Telesci',status:2,window:{key:'telepad'}}}})}};
+  class Event { constructor(type,props){this.type=type;Object.assign(this,props);} }
   const command={id:'one',sequence:1,interfaceName:'Telesci',windowKey:'telepad',action,parameters,
     expiresAt:new Date(Date.now()+10000).toISOString(),...options};
-  const context=vm.createContext({window,document,setInterval:fn=>timers.push(fn),setTimeout,clearTimeout,
+  const context=vm.createContext({window,document,MouseEvent:Event,KeyboardEvent:Event,setInterval:fn=>timers.push(fn),setTimeout,clearTimeout,
     fetch:(url,opts)=>{
       calls.push({url,body:JSON.parse(opts.body)});
       return url.endsWith('/poll')?new Promise(r=>reply=()=>r({ok:true,status:200,json:()=>Promise.resolve(command)})):
@@ -24,7 +26,7 @@ function fixture(action,parameters,options={}){
     }});
   vm.runInContext(source,context)({endpoint:'http://127.0.0.1:5000/api/v1/capture',key:'capture',session:'session'},'stream',()=>state);
   return {events,calls,tick:()=>timers[0](),reply:()=>reply(),close:()=>state=null,
-    stale:()=>state={...state,sequence:2},control,document,title};
+    stale:()=>state={...state,sequence:2},control,document,title,window,container};
 }
 test('visible power button and delivery report',async()=>{
   const s=fixture('set_power',{power:10});s.tick();s.reply();await flush();
@@ -47,4 +49,26 @@ test('disabled or missing DOM control fails closed',async()=>{
   const s=fixture('set_power',{power:10});s.control.getAttribute=()=> 'true';
   s.tick();s.reply();await flush();
   assert.equal(s.events.length,0);assert.equal(s.calls[1].body.state,'rejected');
+});
+
+test('numeric input is entered through visible slider edit handler',async()=>{
+  const s=fixture('setAngle',{ref:60});
+  s.title.textContent='Set Elevation';
+  const input={...s.control,tagName:'INPUT',hidden:true,value:'45',
+    getClientRects:()=>input.hidden?[]:[{}],
+    dispatchEvent:e=>s.events.push(e.key+':'+input.value)};
+  const slider={...s.control,querySelector:()=>input,getBoundingClientRect:()=>({left:0,top:0}),
+    dispatchEvent:e=>s.events.push(e.type)};
+  s.container.querySelectorAll=()=>[slider];
+  s.document.dispatchEvent=e=>{s.events.push(e.type);input.hidden=false;s.document.activeElement=input;};
+  s.tick();s.reply();
+  await new Promise(r=>setTimeout(r,140));await flush();
+  assert.deepEqual(s.events,['mousedown','mouseup','Enter:60']);
+  assert.equal(s.calls[1].body.state,'dispatched');
+});
+test('rendered backend state must match the capture snapshot',async()=>{
+  const s=fixture('set_power',{power:10});
+  s.window.__store__.getState=()=>({backend:{suspended:true,config:{status:2,interface:'Telesci',window:{key:'telepad'}}}});
+  s.tick();await flush();
+  assert.equal(s.calls.length,0);
 });

@@ -90,10 +90,11 @@
       var name = typeof c.interface === 'string' ? c.interface : (cfg && cfg.interface);
       var key = c.window && typeof c.window.key === 'string' ? c.window.key : (cfg && cfg.window.key);
       if (!name || !key || !own(settings.fields,name)) { deactivate('suspend'); return; }
-      if (!active || !cfg || cfg.interface !== name || cfg.window.key !== key) {
+      var sameWindow = active && cfg && cfg.interface === name && cfg.window.key === key;
+      if (!sameWindow) {
         epoch++; active = true; data = Object.create(null);
       }
-      var status = typeof c.status === 'number' ? c.status : (cfg && cfg.status);
+      var status = typeof c.status === 'number' ? c.status : (sameWindow ? cfg.status : null);
       cfg = {interface:name,window:{key:key}};
       if (typeof status === 'number') cfg.status = status;
       var fields = settings.fields[name];
