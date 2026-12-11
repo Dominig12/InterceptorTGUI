@@ -35,6 +35,8 @@ try {
         throw 'Invalid replacement did not preserve existing settings.'
     }
     if ((Get-FileHash -Algorithm SHA256 $keysFile).Hash -ne $beforeKeys) { throw 'Invalid replacement changed keys.' }
+    # Clear the expected native validation failure only after rollback assertions pass.
+    $global:LASTEXITCODE = 0
     Write-Host 'PASS existing settings replacement and invalid replacement rollback'
     $keys = Get-Content -Raw (Join-Path $directory 'keys.json') | ConvertFrom-Json
     function Unprotect([string]$value) {
@@ -79,3 +81,6 @@ try {
     }
     if (Test-Path $directory) { Remove-Item -Recurse -Force $directory }
 }
+
+# Reached only if all assertions and cleanup succeeded.
+exit 0
