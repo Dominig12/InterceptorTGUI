@@ -8,7 +8,11 @@ namespace Interceptor.Core.Datasets;
 public sealed class DatasetService
 {
     private readonly StateStore store;
-    private readonly Dictionary<(string Module,string Name),(DatasetDefinition Definition,IDatasetNormalizer Normalizer)> entries = new();
+    private sealed record Entry(DatasetDefinition Definition, IDatasetNormalizer Normalizer)
+    {
+        public ConditionalWeakTable<InterfaceSnapshot, Lazy<JsonElement>> Cache { get; } = new();
+    }
+    private readonly Dictionary<(string Module,string Name),Entry> entries = new();
     public DatasetService(StateStore store,InterfaceRegistry registry,IEnumerable<IDatasetNormalizer> normalizers)
     {
         this.store=store;
@@ -19,7 +23,7 @@ public sealed class DatasetService
             if(aliases.Length==0)throw new ArgumentException("Normalizer has no registered interface");
             if(definitions.Any(d=>d.SchemaVersion!=n.SchemaVersion))
                 throw new ArgumentException("Normalizer schema version differs from its registered interface.");
-            entries.Add((n.Module,n.Name),(new(n.Module,n.Name,n.SchemaVersion,n.Model,Array.AsReadOnly(aliases)),n));
+            entries.Add((n.Module,n.Name),new(new(n.Module,n.Name,n.SchemaVersion,n.Model,Array.AsReadOnly(aliases)),n));
         }
     }
 
@@ -32,12 +36,16 @@ public sealed class DatasetService
         return store.List().Select(s=>Project(entry,s)).OfType<DatasetRecord<JsonElement>>().ToArray();
     }
     private static DatasetRecord<JsonElement>? Project(
-        (DatasetDefinition Definition,IDatasetNormalizer Normalizer) entry,InterfaceSnapshot s)
+        Entry entry,InterfaceSnapshot s)
     {
         if(s.Status!="active"||s.DataUpdatedAt is null||
             !entry.Definition.Interfaces.Contains(s.InterfaceName,StringComparer.Ordinal))return null;
+        // The key is weak: old state is not kept alive by the projection cache.
+        // Lazy prevents duplicated normalization when concurrent consumers read one revision.
+        var value=entry.Cache.GetValue(s,snapshot=>new Lazy<JsonElement>(
+            ()=>entry.Normalizer.Normalize(snapshot.Data),LazyThreadSafetyMode.ExecutionAndPublication)).Value;
         return new(entry.Definition.Module,entry.Definition.Name,entry.Definition.SchemaVersion,
-            s.Identity,s.Generation,s.Revision,s.DataUpdatedAt,entry.Normalizer.Normalize(s.Data));
+            s.Identity,s.Generation,s.Revision,s.DataUpdatedAt,value);
     }
 
     public async IAsyncEnumerable<DatasetFeedFrame<JsonElement>> Subscribe(string module,string name,

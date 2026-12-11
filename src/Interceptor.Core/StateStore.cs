@@ -68,6 +68,19 @@ public sealed class StateStore
                 }
                 return new("reset_required");
             }
+            // Heartbeats carry no state changes. Reuse immutable JSON rather than parsing,
+            // cloning and serializing all three documents on every liveness check.
+            if (message.EventType == "heartbeat")
+            {
+                var heartbeat = prior! with
+                {
+                    Sequence = message.Sequence,
+                    Revision = ++revision,
+                    ObservedAt = clock.GetUtcNow()
+                };
+                Publish(heartbeat);
+                return new("accepted", heartbeat.Revision);
+            }
             try
             {
                 var reset = message.EventType == "reset";

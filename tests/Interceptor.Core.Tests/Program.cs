@@ -218,6 +218,26 @@ var duplicateAliases=DatasetRegistration.Create<ExampleReading>(
     d=>new ExampleReading(null));
 Check(duplicateAliases.Definition.Interfaces.Count==1&&duplicateAliases.Definition.Fields.Count==1,
     "registration canonicalizes aliases and fields");
+var heartbeatStore=new StateStore(new TguiProtocol(),["Gps"]);
+heartbeatStore.Apply(Ev(1,"reset",gpsPayload));
+var beforeHeartbeat=heartbeatStore.List().Single();
+heartbeatStore.Apply(Ev(2,"heartbeat"));
+var afterHeartbeat=heartbeatStore.List().Single();
+Check(afterHeartbeat.Sequence==2&&afterHeartbeat.Revision==beforeHeartbeat.Revision+1&&
+    afterHeartbeat.Data.Equals(beforeHeartbeat.Data)&&afterHeartbeat.DataUpdatedAt==beforeHeartbeat.DataUpdatedAt,
+    "heartbeat preserves immutable data and freshness");
+var countedCalls=0;
+var cachedNormalizer=new DatasetNormalizer<GpsReading>("navigation","gps",d=>
+{
+    Interlocked.Increment(ref countedCalls);
+    return new GpsReading(null,null,null,null,null,null,null);
+});
+var cachedService=new DatasetService(heartbeatStore,BuiltInInterfaceCatalog.Create(),[cachedNormalizer]);
+Parallel.For(0,32,_=>cachedService.Read("navigation","gps"));
+Check(countedCalls==1,"concurrent reads normalize once per snapshot");
+heartbeatStore.Apply(Ev(3,"update","""{"data":{"tag":"B"}}"""));
+_ = cachedService.Read("navigation","gps");
+Check(countedCalls==2,"new revision gets new projection");
 Console.WriteLine("All contract checks passed.");
 
 sealed class CaptureTestClock : TimeProvider

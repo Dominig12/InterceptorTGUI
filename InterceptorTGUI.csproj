@@ -14,6 +14,6 @@
     <ProjectReference Include="src/Interceptor.Modules.BlueMoon/Interceptor.Modules.BlueMoon.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Content Remove="src/**;tests/**;fixtures/**;tools/**;examples/**" />
+    <Content Remove="src/**;tests/**;fixtures/**;tools/**;examples/**;artifacts/**" />
   </ItemGroup>
 </Project>

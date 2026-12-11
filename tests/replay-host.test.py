@@ -13,6 +13,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 DLL = ROOT / "bin" / "Release" / "net10.0" / "InterceptorTGUI.dll"
 FIXTURE = ROOT / "fixtures" / "replay-gps.json"
+PUBLISHED = os.environ.get("INTERCEPTOR_TEST_EXE")
 
 def validate_schema_refs(document):
     """Check all local JSON pointers after embedding generated DTO schemas."""
@@ -65,8 +66,10 @@ def run():
         assert actual == status, (path, actual, status)
 
     with tempfile.TemporaryFile(mode="w+b") as log:
-        process = subprocess.Popen(["dotnet", str(DLL), "--replay", str(FIXTURE), "100"],
-                                   cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
+        command = [str(Path(PUBLISHED).resolve())] if PUBLISHED else ["dotnet", str(DLL)]
+        working_directory = Path(command[0]).parent if PUBLISHED else ROOT
+        process = subprocess.Popen(command + ["--replay", str(FIXTURE), "100"],
+                                   cwd=working_directory, env=env, stdout=log, stderr=subprocess.STDOUT)
         try:
             deadline = time.monotonic() + 30
             while True:

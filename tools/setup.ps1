@@ -39,9 +39,11 @@ $temporary = $settingsPath + '.' + [Guid]::NewGuid().ToString('N') + '.tmp'
 try {
     [IO.File]::WriteAllText($temporary, ($config | ConvertTo-Json -Depth 4), (New-Object Text.UTF8Encoding($false)))
     $project = Join-Path $PSScriptRoot '../InterceptorTGUI.csproj'
+    $binary = Join-Path $PSScriptRoot '../InterceptorTGUI.exe'
     Push-Location (Split-Path -Parent $project)
     try {
-        & dotnet run --project $project --no-launch-profile -- --validate-settings $temporary
+        if (Test-Path $binary) { & $binary --validate-settings $temporary }
+        else { & dotnet run --project $project --no-launch-profile -- --validate-settings $temporary }
         if ($LASTEXITCODE -ne 0) { throw 'Settings validation or project build failed; existing settings were not changed.' }
     } finally { Pop-Location }
     if (Test-Path $settingsPath) { [IO.File]::Replace($temporary,$settingsPath,$null) }

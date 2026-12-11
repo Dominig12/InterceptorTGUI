@@ -27,9 +27,11 @@ try {
         return
     }
     $project = Join-Path $PSScriptRoot '../InterceptorTGUI.csproj'
+    $binary = Join-Path $PSScriptRoot '../InterceptorTGUI.exe'
     Push-Location (Split-Path -Parent $project)
     try {
-        & dotnet run --project $project --no-launch-profile
+        if (Test-Path $binary) { & $binary }
+        else { & dotnet run --project $project --no-launch-profile }
         if ($LASTEXITCODE -ne 0) { throw "Service exited with code $LASTEXITCODE." }
     } finally { Pop-Location }
 } finally {

@@ -200,3 +200,15 @@ dotnet run --project examples/Interceptor.Consumer -- http://127.0.0.1:5001
 The example requires no module or host reference and watches the typed GPS cache. Ctrl+C cancels the subscription.
 
 The replay smoke test also compares the module catalog with the public dataset catalog, checks read-key protection, and resolves every local reference in the actual generated OpenAPI document. DatasetService rejects normalizers whose schema versions disagree with the registered interfaces.
+
+## Windows preview distribution
+
+Build on a machine with the .NET 10 SDK using `./tools/publish-windows.ps1`. The output under artifacts is a versioned win-x64 ZIP and SHA-256 checksum. The host and recorder are self-contained and untrimmed; end users do not need the .NET SDK or Node.js. Extract before running, use Windows PowerShell for the tools, and keep the settings directory under the same Windows account. The package is unsigned and is not an installer.
+
+From the extracted folder, run `./tools/setup.ps1` once with the explicitly authorized interface list, then `./tools/start.ps1` for console mode or `./tools/tray.ps1` for a tray menu. Start service is an explicit action. The tray reports process lifetime, not confirmed source health, and requests graceful shutdown through private redirected stdin. It does not expose a shutdown endpoint or configure autostart. If setup is already provisioned, do not overwrite it. Use start.ps1 -ShowKeys only in a private console.
+
+CI builds the archive on Windows after Linux verification and runs the existing synthetic replay smoke test against its extracted native executable. Windows scripts receive syntax checks; interactive tray use still requires manual validation. Download the artifact from a successful Actions run; no GitHub Release is published automatically.
+
+## Synthetic performance checks
+
+`dotnet run --project tests/Interceptor.LoadTests -c Release -- 20000` warms up and measures 64 synthetic streams with 75% updates and 25% heartbeats, throughput, p50/p95/p99 reducer latency, allocations per event, managed heap before/after, 1000 normalized reads and bounded slow-subscriber behavior. This is a core microbenchmark/smoke test, not a live game or HTTP load benchmark. Results are hardware-dependent; no latency threshold is asserted. CI uploads the report. Heartbeats reuse immutable state; normalization is memoized per snapshot via weak keys and a thread-safe Lazy, so the cache does not retain historical revisions on its own.

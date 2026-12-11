@@ -127,6 +127,8 @@ else
     builder.Services.AddSingleton<ReplayPlayback>();
     builder.Services.AddHostedService<ReplayPlayback>(sp=>sp.GetRequiredService<ReplayPlayback>());
 }
+if(replay is null&&managedMode&&options.GetValue("LauncherStdin",false))
+    builder.Services.AddHostedService<LauncherLifetime>();
 builder.Services.AddSignalR(o => { o.MaximumReceiveMessageSize = 16384; o.EnableDetailedErrors = false; });
 var app = builder.Build();
 if(replay is not null)
