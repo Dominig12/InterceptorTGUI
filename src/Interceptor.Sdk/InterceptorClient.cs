@@ -28,6 +28,14 @@ public sealed class InterceptorClient
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<InterfaceSnapshot[]>(cancellationToken: ct) ?? [];
     }
+    public async Task<InterfaceCatalogEntry[]> GetCatalogAsync(CancellationToken ct = default)
+    {
+        using var request = Request("/api/v1/catalog");
+        using var response = await http.SendAsync(request, ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<InterfaceCatalogEntry[]>(cancellationToken: ct) ?? [];
+    }
+
     public async Task<Dataset[]> GetDatasetsAsync(string module, CancellationToken ct = default)
     {
         using var request = Request("/api/v1/modules/" + Uri.EscapeDataString(module) + "/datasets");

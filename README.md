@@ -73,3 +73,9 @@ await foreach (var frame in client.WatchAsync(cancellationToken))
 WatchAsync reconnects on end-of-stream, transient HTTP errors and IO failures, with bounded backoff. It emits disconnected before reconnecting; authentication and malformed protocol errors are surfaced to the caller. InterfaceCache clears the view on disconnect and publishes an initial baseline only after ready. Applications should cancel the iterator on shutdown.
 
 Additional verification: `dotnet run --project tests/Interceptor.Sdk.Tests`.
+
+## Interface catalog
+
+`GET /api/v1/catalog` lists the built-in versioned schemas with interface aliases, module, dataset, description, enablement and fields. `GET /api/v1/catalog/{name}` looks up a single built-in interface. Both require the read key. `InterceptorClient.GetCatalogAsync()` exposes the same typed metadata. The catalog describes supported display datasets; it does not grant capture permissions or imply an interface is currently open.
+
+Built-in defaults and projection registrations now originate in `BuiltInInterfaceCatalog` instead of duplicated host-side lists. Existing explicit allowlists and custom field configuration still take precedence for capture; custom interfaces outside the built-in registry remain available through generic ingestion when explicitly configured. Dataset schema version 1 describes the existing field projection (not a fully normalized game domain model). To add a built-in schema, register its definition and tests; no controller switch is needed.

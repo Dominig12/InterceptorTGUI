@@ -21,11 +21,13 @@ builder.WebHost.ConfigureKestrel(k =>
 });
 builder.Services.AddSingleton<IProtocolReducer, TguiProtocol>();
 builder.Services.AddSingleton(sp => new StateStore(sp.GetRequiredService<IProtocolReducer>(), allowed));
-foreach (var projection in BlueMoonProfile.CreateProjections())
+var registry = BuiltInInterfaceCatalog.Create();
+builder.Services.AddSingleton(registry);
+foreach (var projection in BlueMoonProfile.CreateProjections(registry))
     builder.Services.AddSingleton<IStateProjection>(projection);
 builder.Services.AddSingleton<Ingestion>();
 builder.Services.AddHostedService<Ingestion>(sp => sp.GetRequiredService<Ingestion>());
-var capturePolicy = new CacheCapturePolicy(options.GetSection("Cache"), allowed);
+var capturePolicy = new CacheCapturePolicy(options.GetSection("Cache"), allowed, registry);
 builder.Services.AddSingleton(capturePolicy);
 builder.Services.AddHostedService<CacheInjector>();
 builder.Services.AddHostedService<CaptureExpiry>();
@@ -133,6 +135,13 @@ api.MapGet("/capabilities", (StateStore store) => Results.Ok(new
     protocol = "bluemoon-tgui", protocolVersion = 1,
     allowedInterfaces = store.AllowedInterfaces, transports = new[] { "rest", "sse", "signalr" }, stateFeedVersion = 1
 }));
+api.MapGet("/catalog", (InterfaceRegistry catalog, StateStore store, CacheCapturePolicy policy) =>
+    Results.Ok(catalog.Describe(store.AllowedInterfaces, policy.Fields)));
+api.MapGet("/catalog/{name}", (string name, InterfaceRegistry catalog, StateStore store, CacheCapturePolicy policy) =>
+{
+    var entry = catalog.Describe(store.AllowedInterfaces, policy.Fields).FirstOrDefault(x => x.InterfaceName == name);
+    return entry is null ? Results.NotFound() : Results.Ok(entry);
+});
 api.MapGet("/interfaces", (StateStore store) => Results.Ok(store.List()));
 api.MapGet("/interfaces/{source}/{session}/{stream}", (string source, string session, string stream, StateStore store) =>
 {
@@ -168,7 +177,7 @@ document.getElementById('load').onclick=async()=>{
  const out=document.getElementById('output');
  try {
  const headers={Authorization:'Bearer '+document.getElementById('key').value};
- const paths=['health','diagnostics','capabilities','modules','interfaces'];
+ const paths=['health','diagnostics','capabilities','catalog','modules','interfaces'];
  const result=await Promise.all(paths.map(async p=>{
  const r=await fetch('/api/v1/'+p,{headers,cache:'no-store'});
  if(!r.ok)throw Error(p+': '+r.status); return [p,await r.json()];

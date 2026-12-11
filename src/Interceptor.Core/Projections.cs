@@ -24,20 +24,13 @@ public sealed class FieldProjection(string module, string name, string[] interfa
 
 public static class BlueMoonProfile
 {
-    public static IEnumerable<IStateProjection> CreateProjections()
+    public static IEnumerable<IStateProjection> CreateProjections() =>
+        CreateProjections(BuiltInInterfaceCatalog.Create());
+
+    public static IEnumerable<IStateProjection> CreateProjections(InterfaceRegistry registry)
     {
-        yield return new FieldProjection("navigation", "gps", ["Gps"],
-            ["currentArea", "currentCoords", "globalmode", "power", "tag", "signals", "updating"]);
-        yield return new FieldProjection("personnel", "manifest", ["CrewManifest", "NtosCrewManifest"],
-            ["manifest", "positions", "department_names"]);
-        yield return new FieldProjection("engineering", "power", ["PowerMonitor", "NtosPowerMonitor"],
-            ["history", "areas"]);
-        yield return new FieldProjection("engineering", "supermatter", ["SupermatterMonitor", "NtosSupermatterMonitor"],
-            ["active", "singlecrystal", "SM_uid", "SM_area_name", "SM_integrity", "SM_power", "SM_ambienttemp", "gases", "supermatters"]);
-        yield return new FieldProjection("atmospherics", "scan", ["NtosAtmos"],
-            ["AirTemp", "AirPressure", "AirData"]);
-        yield return new FieldProjection("atmospherics", "alerts", ["AtmosAlertConsole"],
-            ["priority", "minor"]);
+        foreach (var schema in registry.Definitions)
+            yield return new FieldProjection(schema.Module, schema.Dataset,
+                schema.Interfaces.ToArray(), schema.Fields.ToArray());
     }
 }
-

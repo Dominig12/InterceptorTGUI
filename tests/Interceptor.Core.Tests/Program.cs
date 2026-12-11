@@ -57,5 +57,19 @@ Check(await feed.MoveNextAsync() && feed.Current.Kind == "snapshot" && feed.Curr
 Check(await feed.MoveNextAsync() && feed.Current.Kind == "ready" && feed.Current.Revision == 1,"feed ready boundary");
 Check(await feed.MoveNextAsync() && feed.Current.Kind == "change" && feed.Current.Revision == 2,"no lost update across baseline");
 Check(feedStore.Diagnostics().Subscribers == 1 && feedStore.Diagnostics().Streams == 1,"state diagnostics");
+var registry = BuiltInInterfaceCatalog.Create();
+Check(registry.Find("PowerMonitor") == registry.Find("NtosPowerMonitor"), "alias resolves to same definition");
+Check(registry.Find("Unknown") is null, "unknown interface has no definition");
+Check(registry.Definitions.Count == BlueMoonProfile.CreateProjections(registry).Count(), "projections derived from catalog");
+var catalog = registry.Describe(["Gps"], new Dictionary<string, string[]> { ["Gps"] = ["tag"] });
+var gpsSchema = catalog.Single(x => x.InterfaceName == "Gps");
+Check(gpsSchema.Enabled && gpsSchema.Fields.SequenceEqual(["tag"]), "catalog reflects explicit field policy");
+Check(catalog.Where(x => x.InterfaceName != "Gps").All(x => !x.Enabled), "unselected interfaces disabled");
+try
+{
+    _ = new InterfaceRegistry(registry.Definitions.Concat(registry.Definitions.Take(1)));
+    throw new Exception("Duplicate alias accepted");
+}
+catch (ArgumentException) { }
 Console.WriteLine("All contract checks passed.");
 

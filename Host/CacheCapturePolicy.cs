@@ -15,26 +15,14 @@ public sealed class CacheCapturePolicy
     public bool AllowFileOrigin { get; }
     public string[] ExtraOrigins { get; }
 
-    public CacheCapturePolicy(IConfiguration config, IEnumerable<string> allowedInterfaces)
+    public CacheCapturePolicy(IConfiguration config, IEnumerable<string> allowedInterfaces, InterfaceRegistry registry)
     {
         Enabled = config.GetValue("Enabled", true);
         AllowFileOrigin = config.GetValue("AllowFileOrigin", true);
         ExtraOrigins = config.GetSection("AllowedOrigins").Get<string[]>() ?? [];
-        var defaults = new Dictionary<string, string[]>(StringComparer.Ordinal)
-        {
-            ["Gps"] = ["currentArea", "currentCoords", "globalmode", "power", "tag", "signals", "updating"],
-            ["CrewManifest"] = ["manifest", "positions", "department_names"],
-            ["NtosCrewManifest"] = ["manifest", "positions", "department_names"],
-            ["PowerMonitor"] = ["history", "areas"],
-            ["NtosPowerMonitor"] = ["history", "areas"],
-            ["SupermatterMonitor"] = ["active", "singlecrystal", "SM_uid", "SM_area_name", "SM_integrity", "SM_power", "SM_ambienttemp", "gases", "supermatters"],
-            ["NtosSupermatterMonitor"] = ["active", "singlecrystal", "SM_uid", "SM_area_name", "SM_integrity", "SM_power", "SM_ambienttemp", "gases", "supermatters"],
-            ["NtosAtmos"] = ["AirTemp", "AirPressure", "AirData"],
-            ["AtmosAlertConsole"] = ["priority", "minor"]
-        };
         Fields = allowedInterfaces.Distinct(StringComparer.Ordinal)
             .Select(name => (name, fields: config.GetSection("Fields:" + name).Get<string[]>()
-                ?? defaults.GetValueOrDefault(name) ?? []))
+                ?? registry.Find(name)?.Fields.ToArray() ?? []))
             .Where(x => x.fields.Length > 0)
             .ToDictionary(x => x.name, x => x.fields, StringComparer.Ordinal);
     }
