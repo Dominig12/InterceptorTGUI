@@ -28,12 +28,18 @@ try {
     }
     $project = Join-Path $PSScriptRoot '../InterceptorTGUI.csproj'
     $binary = Join-Path $PSScriptRoot '../InterceptorTGUI.exe'
-    Push-Location (Split-Path -Parent $project)
+    $installationLock = [Threading.Mutex]::new($false,'Local\InterceptorTGUI.Installation')
+    $owned = $false
     try {
+        try { $owned = $installationLock.WaitOne(0) } catch [Threading.AbandonedMutexException] { $owned = $true }
+        if (!$owned) { throw 'An update or another console launcher is running.' }
+        Push-Location (Split-Path -Parent $project)
+        try {
         if (Test-Path $binary) { & $binary }
         else { & dotnet run --project $project --no-launch-profile }
         if ($LASTEXITCODE -ne 0) { throw "Service exited with code $LASTEXITCODE." }
-    } finally { Pop-Location }
+        } finally { Pop-Location }
+    } finally { if ($owned) { $installationLock.ReleaseMutex() }; $installationLock.Dispose() }
 } finally {
     foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name,$previous[$name],'Process') }
 }

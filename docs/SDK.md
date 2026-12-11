@@ -72,28 +72,14 @@ WatchDatasetCacheAsync handles transient reconnects and baseline synchronization
 
 Package IDs: InterceptorTGUI.Sdk, InterceptorTGUI.Core, InterceptorTGUI.Sdk.DependencyInjection. Namespaces remain Interceptor.Sdk and Interceptor.Core.Datasets. Unity and older .NET targets are not supported by these packages; use HTTP/SSE directly.
 
-## Registry publication
+## Automated releases
 
-The Publish SDK workflow builds and verifies the explicit release version in `.github/sdk-release-version.txt`. A push changing that file on master publishes to GitHub Packages. Alternatively, run Publish SDK manually from master and select github or nuget.org. The three release packages share one version; ordinary CI builds remain separate prerelease artifacts. Publishing uses immutable versions, without silently skipping duplicates. If publication fails partway through, inspect the published versions and use a new version for a fresh complete release.
+Every push to master runs `publish-sdk.yml`. It calculates a single prerelease version from `.github/release-version-prefix.txt` (major.minor), the workflow run number (patch), and run attempt: for example 0.1.42-preview.1. The reusable Build and verify workflow tests the host, SDK, NuGet packages and Windows distribution before any publishing. After successful verification, NuGet.org receives all three packages using Trusted Publishing and GitHub Releases receives the self-contained Windows x64 ZIP, SHA-256 checksum, and matching NuGet packages. The ZIP also contains the SDK packages. Ordinary pull requests and standalone Build and verify runs create test artifacts, not releases. GitHub Packages is no longer an automatic target; NuGet.org is the canonical SDK registry.
 
-### GitHub Packages
-
-The workflow authenticates with its repository GITHUB_TOKEN (packages: write). New packages may be private by default. In the account's Packages settings, review visibility and grant consuming repositories access where necessary. To restore locally, create a classic GitHub PAT with read:packages and the required package access. Never commit it.
-
-```powershell
-dotnet nuget add source "https://nuget.pkg.github.com/Dominig12/index.json" --name InterceptorGitHub --username YOUR_GITHUB_USERNAME --password $env:GITHUB_PACKAGES_TOKEN
-dotnet add package InterceptorTGUI.Sdk --version 0.1.0-preview.1
-```
-
-On Windows the NuGet CLI can encrypt stored credentials for the current machine/account. On other platforms use an appropriate credential provider or environment-backed NuGet configuration. Keep nuget.org enabled for standard Microsoft dependencies; source mapping for InterceptorTGUI.* is recommended. GitHub's NuGet registry requires authentication even for public packages.
-
-### NuGet.org
-
-Review package ID ownership and license/redistribution terms. Configure a GitHub Actions environment named `nuget` in the repository settings, preferably restricting deployment branches to master. On NuGet.org, signed in as 1DarkWater1, create a Trusted Publishing policy with these values:
+The Trusted Publishing policy remains:
 
 | Field | Value |
 | --- | --- |
-| Policy name | InterceptorTGUI SDK |
 | Package owner | 1DarkWater1 |
 | CI/CD provider | GitHub Actions |
 | Repository owner | Dominig12 |
@@ -102,18 +88,13 @@ Review package ID ownership and license/redistribution terms. Configure a GitHub
 | Environment | nuget |
 | Scope | Push new packages and package versions |
 
-Enter the following exact package IDs, one per line:
+The exact permitted package IDs are InterceptorTGUI.Core, InterceptorTGUI.Sdk and InterceptorTGUI.Sdk.DependencyInjection. No permanent API key is needed. The GitHub environment should allow master. Required reviewers, if configured, will pause automatic publication. GitHub Releases are created only after NuGet push succeeds; registries do not offer a shared atomic transaction, so an interrupted push can leave a partial version. Start a new Publish SDK run (not only rerun failed jobs) after resolving a publishing failure, to generate a new immutable version. Prereleases are opt-in in NuGet clients.
 
-```text
-InterceptorTGUI.Core
-InterceptorTGUI.Sdk
-InterceptorTGUI.Sdk.DependencyInjection
-```
-
-Run Publish SDK on master with registry nuget.org. The dedicated publish-nuget job uses `id-token: write` and `NuGet/login@v1` to obtain a short-lived push key after build verification, without storing a long-lived API key. GitHub Packages publication remains independent. After successful indexing:
+Install a version actually listed on NuGet.org, for example:
 
 ```powershell
-dotnet add package InterceptorTGUI.Sdk --version 0.1.0-preview.1
+dotnet add package InterceptorTGUI.Sdk --prerelease
+dotnet add package InterceptorTGUI.Sdk.DependencyInjection --prerelease
 ```
 
-The version and registry must actually be published before installation is possible. Public visibility, NuGet.org trusted policies, and GitHub environment settings are owner-controlled; the workflow does not modify account settings or assign a license.
+Package visibility, licensing and trusted policies remain owner-controlled.

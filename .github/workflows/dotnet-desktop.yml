@@ -1,8 +1,11 @@
 name: Build and verify
 on:
   workflow_dispatch:
-  push:
-    branches: [master]
+  workflow_call:
+    inputs:
+      release_version:
+        type: string
+        required: true
   pull_request:
     branches: [master]
 permissions:
@@ -44,8 +47,10 @@ jobs:
             load-results.txt
             http-load-results.txt
   windows-package:
-    needs: verify
+    needs: [verify, nuget-package]
     runs-on: windows-latest
+    env:
+      SDK_VERSION: ${{ inputs.release_version || format('0.1.0-preview.{0}.{1}', github.run_id, github.run_attempt) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -59,13 +64,20 @@ jobs:
             [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName,[ref]$tokens,[ref]$errors)
             if ($errors.Count) { throw ($errors | Out-String) }
           }
+      - uses: actions/download-artifact@v4
+        with:
+          name: InterceptorTGUI-NuGet
+          path: ${{ runner.temp }}/interceptor-sdk
       - name: Build Windows archive
         shell: pwsh
-        run: ./tools/publish-windows.ps1
+        run: ./tools/publish-windows.ps1 -Version $env:SDK_VERSION -SdkPackages (Join-Path $env:RUNNER_TEMP 'interceptor-sdk')
+      - name: Test updater on synthetic installations
+        shell: powershell
+        run: ./tests/windows-update.test.ps1
       - name: Verify extracted archive
         shell: pwsh
         run: |
-          $zip = Get-Item artifacts/InterceptorTGUI-0.1.0-preview-win-x64.zip
+          $zip = Get-Item "artifacts/InterceptorTGUI-$env:SDK_VERSION-win-x64.zip"
           $dest = Join-Path $env:RUNNER_TEMP 'interceptor-extracted'
           Expand-Archive $zip.FullName $dest
           $env:INTERCEPTOR_TEST_EXE = Join-Path $dest 'InterceptorTGUI.exe'
@@ -89,7 +101,7 @@ jobs:
     needs: verify
     runs-on: ubuntu-latest
     env:
-      SDK_VERSION: 0.1.0-preview.${{ github.run_id }}.${{ github.run_attempt }}
+      SDK_VERSION: ${{ inputs.release_version || format('0.1.0-preview.{0}.{1}', github.run_id, github.run_attempt) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -106,5 +118,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: InterceptorTGUI-NuGet
-          path: artifacts/nuget/*/*.nupkg
+          path: artifacts/nuget/${{ env.SDK_VERSION }}/*.nupkg
           if-no-files-found: error

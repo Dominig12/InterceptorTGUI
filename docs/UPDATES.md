@@ -1,0 +1,43 @@
+# Automatic releases and in-place updates
+
+The public GitHub Releases page contains preview builds for Windows x64. These are self-contained distributions, not cross-platform binaries. The same version is published to NuGet.org for the three .NET 10 SDK packages. Release assets include the ZIP, SHA-256 checksum, and individual packages. The ZIP also bundles the SDK packages and recorder. No SDK or elevated permissions are required to run the Windows distribution.
+
+## Install / update
+
+Extract the ZIP into a dedicated writable directory (not a drive root or junction). Configure once with tools/setup.ps1. Settings and DPAPI-protected keys remain in %LOCALAPPDATA%/InterceptorTGUI.
+
+Stop the service, close the tray via Exit and close any recorder. From the installed directory:
+
+```powershell
+.\update.ps1 -CheckOnly
+.\update.ps1
+.\tools\start.ps1
+```
+
+The updater uses the public GitHub Releases API, includes preview versions, and selects the highest supported version among the latest 100 releases containing both matching assets. It will not downgrade. It downloads into a temporary sibling directory, checks SHA-256 and every file in the release manifest, refuses unsafe paths and reparse points, then replaces distribution-owned files and removes unchanged obsolete managed files. Customized appsettings.json and other local files are preserved. Files colliding with new managed paths cause the update to stop. Modified obsolete managed files are retained; a clean extraction is recommended if stale customized binaries remain.
+
+The checksum detects corruption, not authenticity independent of GitHub. Releases are unsigned. The updater does not start the host automatically or forcibly terminate processes. A backup of changed files is retained beside the installation; automatic rollback is attempted on write failures. This is a per-file transaction with a backup journal, not an atomic directory switch or crash-proof installer. If interrupted, use the backup path printed by the updater or inspect the sibling backup directory. To restore:
+
+```powershell
+.\update.ps1 -RollbackFrom "C:\path\to\installation.backup-..."
+```
+
+Keep backups until the new version is verified. Manual rollback creates a reverse backup as well. If the running service cannot be stopped, do not update. To refresh existing TGUI windows after a successful restart, reopen them; existing cache pages may still use the old session key.
+
+## Older installations
+
+Old CI ZIPs did not contain update.ps1 or a manifest. The safest migration is to extract the first published release into a new directory, stop the old service, and run tools/start.ps1 there without rerunning setup. LocalAppData configuration and keys are shared. Alternatively copy update.ps1 from a verified release into the old installation root and run it once with -MigrateLegacy. This explicitly permits replacing matching package files; unmatched legacy files remain unmanaged. Check the printed backup path.
+
+## Offline updates
+
+Download the ZIP and its matching .sha256 file from the same GitHub Release. Run:
+
+```powershell
+.\update.ps1 -ArchivePath "C:\Downloads\InterceptorTGUI-0.1.42-preview.1-win-x64.zip" -ChecksumPath "C:\Downloads\InterceptorTGUI-0.1.42-preview.1-win-x64.zip.sha256"
+```
+
+The release must be newer than the installed version. For a legacy installation add -MigrateLegacy.
+
+## Release pipeline
+
+Every push to master triggers the existing publish-sdk.yml (same NuGet Trusted Publishing identity). All test jobs must succeed before publishing to NuGet.org and then GitHub Releases. The version is major.minor.run_number-preview.run_attempt. To bump the major/minor series change .github/release-version-prefix.txt; do not lower it. Manual workflow dispatch creates another version; rerun all jobs rather than only failed jobs after partial publication. NuGet and GitHub cannot commit releases atomically together. If NuGet succeeds but GitHub creation fails, use a fresh run after resolving the issue. GitHub Packages is not an automatic release target.

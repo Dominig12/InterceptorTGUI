@@ -235,3 +235,7 @@ The synthetic fixture replay-research.json is also included in the Windows packa
 ## SDK NuGet distribution
 
 The SDK and its Core dependency can now be packed as NuGet packages. An optional InterceptorTGUI.Sdk.DependencyInjection package provides AddInterceptorClient for IHttpClientFactory consumers. See [SDK installation and usage](docs/SDK.md). Run tools/pack-sdk.ps1 locally or download the InterceptorTGUI-NuGet artifact from a successful Actions run. CI uses a unique prerelease version per run/attempt, checks package manifests and restores and executes an independent consumer using only a PackageReference. The Publish SDK workflow supports GitHub Packages and opt-in NuGet.org publication; see the SDK documentation for credentials and visibility.
+
+## Automatic releases and updates
+
+Each push to master now triggers Publish SDK and Windows release. The common version is derived from major.minor in .github/release-version-prefix.txt, workflow run number and attempt. The Windows x64 self-contained ZIP includes the host, recorder, setup/start/tray/update scripts, replay fixtures, SDK documentation and all three matching NuGet packages. Tests must pass before publishing to NuGet.org (Trusted Publishing) and then GitHub Releases. Releases are marked prerelease while the product is in preview. Standalone Build and verify and PR jobs produce CI artifacts only. See [SDK documentation](docs/SDK.md) and [update guide](docs/UPDATES.md).
