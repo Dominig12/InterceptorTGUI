@@ -201,13 +201,13 @@ The example requires no module or host reference and watches the typed GPS cache
 
 The replay smoke test also compares the module catalog with the public dataset catalog, checks read-key protection, and resolves every local reference in the actual generated OpenAPI document. DatasetService rejects normalizers whose schema versions disagree with the registered interfaces.
 
-## Windows preview distribution
+## Windows distribution
 
 Build on a machine with the .NET 10 SDK using `./tools/publish-windows.ps1`. The output under artifacts is a versioned win-x64 ZIP and SHA-256 checksum. The host and recorder are self-contained and untrimmed; end users do not need the .NET SDK or Node.js. Extract before running, use Windows PowerShell for the tools, and keep the settings directory under the same Windows account. The package is unsigned and is not an installer.
 
 From the extracted folder, run `./tools/setup.ps1` once with the explicitly authorized interface list, then `./tools/start.ps1` for console mode or `./tools/tray.ps1` for a tray menu. Start service is an explicit action. The tray reports process lifetime, not confirmed source health, and requests graceful shutdown through private redirected stdin. It does not expose a shutdown endpoint or configure autostart. If setup is already provisioned, do not overwrite it. Use start.ps1 -ShowKeys only in a private console.
 
-CI builds the archive on Windows after Linux verification and runs the existing synthetic replay smoke test against its extracted native executable. Windows scripts receive syntax checks; interactive tray use still requires manual validation. Download the artifact from a successful Actions run; no GitHub Release is published automatically.
+CI builds the archive on Windows after Linux verification and runs the existing synthetic replay smoke test against its extracted native executable. Windows scripts receive syntax checks; interactive tray use still requires manual validation. Download the artifact from a successful Actions run or the verified GitHub Release.
 
 ## Synthetic performance checks
 
@@ -238,7 +238,7 @@ The SDK and its Core dependency can now be packed as NuGet packages. An optional
 
 ## Automatic releases and updates
 
-Each push to master now triggers Publish SDK and Windows release. The common version is derived from major.minor in .github/release-version-prefix.txt, workflow run number with a fixed preview.1 suffix. The Windows x64 self-contained ZIP includes the host, recorder, setup/start/tray/update scripts, replay fixtures, SDK documentation and all three matching NuGet packages. GET /api/v1/health reports the running binary's release version. Tests must pass before publishing to NuGet.org (Trusted Publishing, skipping existing package versions) and then GitHub Releases. Releases are marked prerelease while the product is in preview. Standalone Build and verify and PR jobs produce CI artifacts only. See [SDK documentation](docs/SDK.md) and [update guide](docs/UPDATES.md).
+Each push to master now triggers Publish SDK and Windows release. The stable version is derived from major.minor in .github/release-version-prefix.txt and the workflow run number minus .github/release-first-run.txt. The 1.0 series starts at run 13 with 1.0.0. The Windows x64 self-contained ZIP includes the host, recorder, setup/start/tray/update scripts, replay fixtures, SDK documentation and all three matching NuGet packages. GET /api/v1/health reports the running binary's release version. Tests must pass before publishing to NuGet.org (Trusted Publishing, skipping existing package versions) and then GitHub Releases. Stable releases are published without the prerelease flag. Standalone Build and verify and PR jobs produce CI artifacts only. See [SDK documentation](docs/SDK.md) and [update guide](docs/UPDATES.md).
 
 ## Optional input API
 

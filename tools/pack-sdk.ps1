@@ -1,4 +1,4 @@
-param([string]$Version = '0.1.0-preview.1')
+param([string]$Version = '1.0.0')
 $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?$') { throw 'Invalid package version.' }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path

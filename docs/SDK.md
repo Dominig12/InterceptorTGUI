@@ -13,7 +13,7 @@ dotnet add package InterceptorTGUI.Sdk --version <version>
 
 The Core package is a transitive dependency; keep it in the same feed. For ASP.NET Core / Generic Host, install `InterceptorTGUI.Sdk.DependencyInjection` instead (it pulls SDK and Core). The optional DI package uses Microsoft.Extensions.Http.
 
-To build locally: `./tools/pack-sdk.ps1`. Output: artifacts/nuget/0.1.0-preview.1. Use a distinct -Version for changed builds. No license is declared by this packaging configuration; consult the repository owner before redistribution.
+To build locally: `./tools/pack-sdk.ps1`. Output: artifacts/nuget/1.0.0. Use a distinct -Version for changed builds. No license is declared by this packaging configuration; consult the repository owner before redistribution.
 
 ## Standalone client
 
@@ -74,7 +74,7 @@ Package IDs: InterceptorTGUI.Sdk, InterceptorTGUI.Core, InterceptorTGUI.Sdk.Depe
 
 ## Automated releases
 
-Every push to master runs `publish-sdk.yml`. It calculates a single prerelease version from `.github/release-version-prefix.txt` (major.minor), the workflow run number (patch), and a fixed preview.1 suffix: for example 0.1.42-preview.1. The reusable Build and verify workflow tests the host, SDK, NuGet packages and Windows distribution before any publishing. After successful verification, NuGet.org receives all three packages using Trusted Publishing and GitHub Releases receives the self-contained Windows x64 ZIP, SHA-256 checksum, and matching NuGet packages. The ZIP also contains the SDK packages. Ordinary pull requests and standalone Build and verify runs create test artifacts, not releases. GitHub Packages is no longer an automatic target; NuGet.org is the canonical SDK registry.
+Every push to master runs `publish-sdk.yml`. It calculates a stable version from `.github/release-version-prefix.txt` (major.minor) and the workflow run number minus `.github/release-first-run.txt` (patch). The 1.0 series starts at run 13 with 1.0.0. The reusable Build and verify workflow tests the host, SDK, NuGet packages and Windows distribution before any publishing. After successful verification, NuGet.org receives all three packages using Trusted Publishing and GitHub Releases receives the self-contained Windows x64 ZIP, SHA-256 checksum, and matching NuGet packages. The ZIP also contains the SDK packages. Ordinary pull requests and standalone Build and verify runs create test artifacts, not releases. GitHub Packages is no longer an automatic target; NuGet.org is the canonical SDK registry.
 
 The Trusted Publishing policy remains:
 
@@ -88,13 +88,13 @@ The Trusted Publishing policy remains:
 | Environment | nuget |
 | Scope | Push new packages and package versions |
 
-The exact permitted package IDs are InterceptorTGUI.Core, InterceptorTGUI.Sdk and InterceptorTGUI.Sdk.DependencyInjection. No permanent API key is needed. The GitHub environment should allow master. Required reviewers, if configured, will pause automatic publication. GitHub Releases are created only after NuGet push succeeds; registries do not offer a shared atomic transaction, so an interrupted push can leave a partial version. Retry failed jobs within the same workflow run after resolving external failures; the version stays fixed. NuGet publication checks each package version before push, skips versions already present, and handles concurrent 409 conflicts with --skip-duplicate. A new run creates a new version. A workflow code fix requires a new run because GitHub reruns use the old commit. Prereleases are opt-in in NuGet clients.
+The exact permitted package IDs are InterceptorTGUI.Core, InterceptorTGUI.Sdk and InterceptorTGUI.Sdk.DependencyInjection. No permanent API key is needed. The GitHub environment should allow master. Required reviewers, if configured, will pause automatic publication. GitHub Releases are created only after NuGet push succeeds; registries do not offer a shared atomic transaction, so an interrupted push can leave a partial version. Retry failed jobs within the same workflow run after resolving external failures; the version stays fixed. NuGet publication checks each package version before push, skips versions already present, and handles concurrent 409 conflicts with --skip-duplicate. A new run creates a new version. A workflow code fix requires a new run because GitHub reruns use the old commit. Stable releases install without a prerelease flag.
 
 Install a version actually listed on NuGet.org, for example:
 
 ```powershell
-dotnet add package InterceptorTGUI.Sdk --prerelease
-dotnet add package InterceptorTGUI.Sdk.DependencyInjection --prerelease
+dotnet add package InterceptorTGUI.Sdk
+dotnet add package InterceptorTGUI.Sdk.DependencyInjection
 ```
 
 Package visibility, licensing and trusted policies remain owner-controlled.

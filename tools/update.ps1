@@ -50,10 +50,13 @@ function Safe-Path([string]$base, [string]$relative) {
     return $full
 }
 function Parse-Version([string]$value) {
-    if ($value -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-preview\.(0|[1-9][0-9]*)$') {
+    if ($value -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-preview\.(0|[1-9][0-9]*))?$') {
         throw "Unsupported release version: $value"
     }
-    return [version]::new([int]$Matches[1],[int]$Matches[2],[int]$Matches[3],[int]$Matches[4])
+    # Stable releases sort after previews of the same major.minor.patch.
+    $revision = [int]::MaxValue
+    if ($Matches.ContainsKey(4)) { $revision = [int]$Matches[4] }
+    return [version]::new([int]$Matches[1],[int]$Matches[2],[int]$Matches[3],$revision)
 }
 function Get-Hash([string]$path) { return (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() }
 function Read-Manifest([string]$base, [switch]$Verify) {

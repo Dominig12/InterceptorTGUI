@@ -1,6 +1,6 @@
-param([string]$Version = '0.1.0-preview.1', [string]$SdkPackages)
+param([string]$Version = '1.0.0', [string]$SdkPackages)
 $ErrorActionPreference = 'Stop'
-if ($Version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-preview\.(0|[1-9][0-9]*)$') { throw 'Invalid version.' }
+if ($Version -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-preview\.(0|[1-9][0-9]*))?$') { throw 'Invalid version.' }
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $name = "InterceptorTGUI-$Version-win-x64"
 $out = Join-Path $root "artifacts/$name"

@@ -1,6 +1,6 @@
 # Automatic releases and in-place updates
 
-The public GitHub Releases page contains preview builds for Windows x64. These are self-contained distributions, not cross-platform binaries. The same version is published to NuGet.org for the three .NET 10 SDK packages. Release assets include the ZIP, SHA-256 checksum, and individual packages. The ZIP also bundles the SDK packages and recorder. No SDK or elevated permissions are required to run the Windows distribution.
+The public GitHub Releases page contains stable and previous preview builds for Windows x64. These are self-contained distributions, not cross-platform binaries. The same version is published to NuGet.org for the three .NET 10 SDK packages. Release assets include the ZIP, SHA-256 checksum, and individual packages. The ZIP also bundles the SDK packages and recorder. No SDK or elevated permissions are required to run the Windows distribution.
 
 ## Install / update
 
@@ -33,14 +33,18 @@ Old CI ZIPs did not contain update.ps1 or a manifest. The safest migration is to
 Download the ZIP and its matching .sha256 file from the same GitHub Release. Run:
 
 ```powershell
-.\update.ps1 -ArchivePath "C:\Downloads\InterceptorTGUI-0.1.42-preview.1-win-x64.zip" -ChecksumPath "C:\Downloads\InterceptorTGUI-0.1.42-preview.1-win-x64.zip.sha256"
+.\update.ps1 -ArchivePath "C:\Downloads\InterceptorTGUI-1.0.0-win-x64.zip" -ChecksumPath "C:\Downloads\InterceptorTGUI-1.0.0-win-x64.zip.sha256"
 ```
 
 The release must be newer than the installed version. For a legacy installation add -MigrateLegacy.
 
+## Migrating from preview to stable
+
+Older preview updaters only accept preview version strings. For the first stable upgrade, extract the new verified ZIP to a clean directory, or replace the old installation's update.ps1 with the script from that verified ZIP before running the updater. The new script supports both preview and stable versions. Preserve the existing LocalAppData settings and keys.
+
 ## Release pipeline
 
-Every push to master triggers the existing publish-sdk.yml (same NuGet Trusted Publishing identity). All test jobs must succeed before publishing to NuGet.org and then GitHub Releases. The version is major.minor.run_number-preview.1. To bump the major/minor series change .github/release-version-prefix.txt; do not lower it. Manual workflow dispatch creates another version. A rerun of the same workflow keeps its version and skips already published NuGet versions. NuGet and GitHub cannot commit releases atomically together. If NuGet succeeds but GitHub creation fails because of external permissions, fix permissions and rerun the failed release job. A code fix requires a new run. GitHub Packages is not an automatic release target.
+Every push to master triggers the existing publish-sdk.yml (same NuGet Trusted Publishing identity). All test jobs must succeed before publishing to NuGet.org and then GitHub Releases. The stable version is major.minor.(run_number - first_run). The 1.0 series starts at run 13 with 1.0.0. For a new major/minor series, update .github/release-version-prefix.txt and .github/release-first-run.txt together; do not lower the resulting version. Manual workflow dispatch creates another version. A rerun of the same workflow keeps its version and skips already published NuGet versions. NuGet and GitHub cannot commit releases atomically together. If NuGet succeeds but GitHub creation fails because of external permissions, fix permissions and rerun the failed release job. A code fix requires a new run. GitHub Packages is not an automatic release target.
 
 ### GitHub Release permission errors
 

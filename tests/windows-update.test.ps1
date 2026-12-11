@@ -21,12 +21,12 @@ function Create-Package([string]$version,[string]$content,[bool]$old) {
 }
 try {
     $old = Create-Package '0.1.10-preview.1' 'old host' $true
-    $new = Create-Package '0.1.11-preview.1' 'new host' $false
+    $new = Create-Package '1.0.0' 'new host' $false
     $install = Join-Path $root 'installed'
     Move-Item -LiteralPath $old -Destination $install
     Set-Content -LiteralPath (Join-Path $install 'appsettings.json') -Value '{"custom":true}'
     Set-Content -LiteralPath (Join-Path $install 'user-data.txt') -Value 'keep me'
-    $zip = Join-Path $root 'InterceptorTGUI-0.1.11-preview.1-win-x64.zip'
+    $zip = Join-Path $root 'InterceptorTGUI-1.0.0-win-x64.zip'
     Compress-Archive -Path (Join-Path $new '*') -DestinationPath $zip
     $checksum = "$zip.sha256"
     $update = Join-Path $install 'update.ps1'
@@ -40,7 +40,7 @@ try {
     & $update -ArchivePath $zip -ChecksumPath $checksum -CheckOnly
     & $update -ArchivePath $zip -ChecksumPath $checksum
     $m = Get-Content -LiteralPath (Join-Path $install 'release-manifest.json') -Raw | ConvertFrom-Json
-    if ($m.version -ne '0.1.11-preview.1' -or (Test-Path (Join-Path $install 'obsolete.dll')) -or
+    if ($m.version -ne '1.0.0' -or (Test-Path (Join-Path $install 'obsolete.dll')) -or
         !(Test-Path (Join-Path $install 'new.dll')) -or
         (Get-Content -LiteralPath (Join-Path $install 'InterceptorTGUI.exe') -Raw).Trim() -ne 'new host' -or
         (Get-Content -LiteralPath (Join-Path $install 'appsettings.json') -Raw).Trim() -ne '{"custom":true}' -or
