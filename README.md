@@ -182,3 +182,19 @@ dotnet run --project InterceptorTGUI.csproj --no-launch-profile -- --replay ./gp
 Default replay port is 5001 (override Interceptor__Port explicitly); open http://127.0.0.1:5001/. Replay mode validates the complete recording in a private state store before startup, disables managed settings and cache discovery, rejects /capture and /ingest, and uses the recording's registered interface list for its isolated state engine. It generates a new session identity, never reuses live identities, and does not send game actions. Speed range 0.25–100; playback starts 2 seconds after host startup. The final state is retained until this test host is stopped. GET /api/v1/replay-status (read key) returns playback state/progress; health and capabilities identify live vs replay. Observed timestamps/revisions are generated anew in playback; this is a snapshot-based test source, not a byte-exact packet recorder.
 
 A replay-only host displays an explicit REPLAY MODE banner in the dashboard. For a fully synthetic example use `fixtures/replay-gps.json`. CI validates this fixture and starts a separate replay host, checks that live ingestion is rejected, verifies authenticated health/progress, and reads the final GPS dataset through REST and SSE. Run the same smoke test locally after a Release build: `python3 tests/replay-host.test.py`.
+
+## Module system
+
+Four independent, explicitly referenced assemblies under src/Modules implement Navigation, Personnel, Engineering and Atmospherics. They depend on Interceptor.Core; the host and recorder select them via Interceptor.Modules.BlueMoon. SDK consumers continue referencing only the SDK/Core contracts, not server-side modules. No automatic DLL scanning or runtime plugins.
+
+To add a module implement IInterceptorModule with a stable id, description and DatasetRegistration.Create<T> declarations. Each declaration owns its interface aliases, allowed default fields, schema version, and CLR normalizer. Add its project reference and explicit construction in BlueMoonModules.Create. ModuleCatalog rejects conflicting module ids, dataset keys, interface aliases and model names. Registration is not capture permission: the deployment's explicit interface/field policy still applies. Existing wire DTOs and endpoints remain unchanged. The compatibility helpers BuiltInInterfaceCatalog, BlueMoonProfile and BlueMoonDatasets now live in the BlueMoon composition assembly; direct source consumers of those helpers need a reference to it.
+
+GET /api/v1/module-catalog and InterceptorClient.GetModuleCatalogAsync discover registered modules and dataset versions. OpenAPI is generated at startup using .NET 10 System.Text.Json schema metadata from registered CLR models; the document describes the normalized consumer API only. Model component names remain based on CLR type names; nested model schemas can be inline rather than separate components. Existing version 1 DTOs remain in Core for SDK compatibility.
+
+Example consumer (use the read key of the synthetic replay host described above):
+
+```powershell
+dotnet run --project examples/Interceptor.Consumer -- http://127.0.0.1:5001
+```
+
+The example requires no module or host reference and watches the typed GPS cache. Ctrl+C cancels the subscription.

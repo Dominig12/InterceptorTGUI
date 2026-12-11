@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Interceptor.Core;
 using Interceptor.Core.Datasets;
+using Interceptor.Core.Modules;
 
 namespace Interceptor.Sdk;
 
@@ -44,6 +45,14 @@ public sealed class InterceptorClient
         using var response = await http.SendAsync(request, ct);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadFromJsonAsync<InterfaceCatalogEntry[]>(cancellationToken: ct) ?? [];
+    }
+
+    public async Task<ModuleDescriptor[]> GetModuleCatalogAsync(CancellationToken ct=default)
+    {
+        using var request=Request("/api/v1/module-catalog");
+        using var response=await http.SendAsync(request,ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<ModuleDescriptor[]>(cancellationToken:ct) ?? [];
     }
 
     public async Task<DatasetDefinition[]> GetDatasetDefinitionsAsync(CancellationToken ct=default)

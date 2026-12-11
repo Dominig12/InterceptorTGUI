@@ -1,7 +1,10 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Interceptor.Core;
 using Interceptor.Core.Datasets;
 using Interceptor.Core.Recording;
+using Interceptor.Core.Modules;
+using Interceptor.Modules.BlueMoon;
 
 var store = new StateStore(new TguiProtocol(), ["Gps", "PowerMonitor"]);
 SourceEvent Ev(long seq, string type, string json = "{}", string stream = "a") =>
@@ -187,6 +190,22 @@ try
     catch(InvalidDataException){}
 }
 finally{Directory.Delete(replayDirectory,true);}
+var moduleCatalog=BlueMoonModules.Create();
+Check(moduleCatalog.Modules.Count==4&&moduleCatalog.Registrations.Count==6,"module composition");
+Check(moduleCatalog.Registry.Definitions.Count==6&&moduleCatalog.Normalizers().Count()==6,"single declaration supplies registry and normalizers");
+Check(moduleCatalog.Registrations.All(r=>r.Definition.SchemaVersion==r.Normalizer.SchemaVersion),"module schema versions consistent");
+var generatedDoc=DatasetOpenApi.Create(moduleCatalog);
+var schemas=generatedDoc["components"]!["schemas"]!.AsObject();
+Check(schemas.ContainsKey("GpsReading")&&schemas.ContainsKey("GpsReadingRecord")&&
+    schemas["GpsReading"]!["properties"]!["position"] is not null,"generated DTO schema");
+Check(schemas["GpsReadingRecord"]!["properties"]!["module"]!["const"]!.GetValue<string>()=="navigation","schema discriminator");
+var custom=new ModuleCatalog([new ExampleModule()]);
+var customDoc=DatasetOpenApi.Create(custom);
+Check(custom.Registry.Find("ExampleDisplay") is not null&&
+    customDoc["components"]!["schemas"]!["ExampleReadingRecord"]!["properties"]!["schemaVersion"]!["const"]!.GetValue<int>()==2,
+    "new module registered with versioned generated schema");
+try{_=new ModuleCatalog([new ExampleModule(),new ExampleModule()]);throw new Exception("Duplicate module accepted");}
+catch(ArgumentException){}
 Console.WriteLine("All contract checks passed.");
 
 sealed class CaptureTestClock : TimeProvider
@@ -194,4 +213,15 @@ sealed class CaptureTestClock : TimeProvider
     private DateTimeOffset now = DateTimeOffset.UnixEpoch;
     public override DateTimeOffset GetUtcNow() => now;
     public void Advance(TimeSpan duration) => now += duration;
+}
+
+sealed record ExampleReading(string? Label);
+sealed class ExampleModule : IInterceptorModule
+{
+    public string Id=>"example";
+    public string Description=>"Synthetic module";
+    public IReadOnlyList<DatasetRegistration> Datasets {get;}=[
+        DatasetRegistration.Create<ExampleReading>(new("example","reading",2,["ExampleDisplay"],["label"],"Synthetic"),
+            d=>new ExampleReading(DatasetJson.Text(d,"label")))
+    ];
 }

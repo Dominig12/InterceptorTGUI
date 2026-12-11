@@ -5,6 +5,8 @@ using System.Text.Json;
 using Interceptor.Core;
 using Interceptor.Core.Datasets;
 using Interceptor.Core.Recording;
+using Interceptor.Core.Modules;
+using Interceptor.Modules.BlueMoon;
 using Interceptor.Host;
 
 // CLI validation uses the exact same registry and validation as managed startup.
@@ -64,7 +66,9 @@ if(replay is not null)
     builder.Configuration["Interceptor:Port"]=Environment.GetEnvironmentVariable("Interceptor__Port")??"5001";
 }
 var options = builder.Configuration.GetSection("Interceptor");
-var registry = BuiltInInterfaceCatalog.Create();
+var modules = BlueMoonModules.Create();
+var registry = modules.Registry;
+var openApi = DatasetOpenApi.Create(modules);
 var managedMode = options.GetValue("ManagedSettings", false);
 ManagedSettingsStore? managedStore = null;
 ManagedSettings? activeSettings = null;
@@ -100,9 +104,10 @@ builder.WebHost.ConfigureKestrel(k =>
 builder.Services.AddSingleton<IProtocolReducer, TguiProtocol>();
 builder.Services.AddSingleton(sp => new StateStore(sp.GetRequiredService<IProtocolReducer>(), allowed));
 builder.Services.AddSingleton(registry);
-foreach (var normalizer in BlueMoonDatasets.Create()) builder.Services.AddSingleton<IDatasetNormalizer>(normalizer);
+builder.Services.AddSingleton(modules);
+foreach (var normalizer in modules.Normalizers()) builder.Services.AddSingleton<IDatasetNormalizer>(normalizer);
 builder.Services.AddSingleton<DatasetService>();
-foreach (var projection in BlueMoonProfile.CreateProjections(registry))
+foreach (var projection in modules.Projections())
     builder.Services.AddSingleton<IStateProjection>(projection);
 builder.Services.AddSingleton<Ingestion>();
 builder.Services.AddHostedService<Ingestion>(sp => sp.GetRequiredService<Ingestion>());
@@ -283,12 +288,8 @@ api.MapGet("/datasets/{module}/{name}/feed", async (string module,string name,Ht
         await context.Response.Body.FlushAsync(context.RequestAborted);
     }
 });
-api.MapGet("/openapi.json", () =>
-{
-    var stream=typeof(DashboardAssets).Assembly.GetManifestResourceStream("InterceptorTGUI.DatasetOpenApi.json")
-        ?? throw new InvalidOperationException("Dataset API specification missing");
-    return Results.Stream(stream,"application/json");
-});
+api.MapGet("/openapi.json", () => Results.Json(openApi));
+api.MapGet("/module-catalog", (ModuleCatalog catalog) => Results.Ok(catalog.Modules));
 api.MapGet("/health", () => Results.Ok(new { status = "running", protocolVersion = 1, mode=replay is null?"live":"replay" }));
 api.MapGet("/replay-status", (HttpContext context) =>
 {

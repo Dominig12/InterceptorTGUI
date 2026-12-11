@@ -21,16 +21,3 @@ public sealed class FieldProjection(string module, string name, string[] interfa
             snapshot.Revision, snapshot.Status, snapshot.DataUpdatedAt, JsonValues.Freeze(value));
     }
 }
-
-public static class BlueMoonProfile
-{
-    public static IEnumerable<IStateProjection> CreateProjections() =>
-        CreateProjections(BuiltInInterfaceCatalog.Create());
-
-    public static IEnumerable<IStateProjection> CreateProjections(InterfaceRegistry registry)
-    {
-        foreach (var schema in registry.Definitions)
-            yield return new FieldProjection(schema.Module, schema.Dataset,
-                schema.Interfaces.ToArray(), schema.Fields.ToArray());
-    }
-}

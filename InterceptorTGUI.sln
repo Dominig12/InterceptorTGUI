@@ -2,12 +2,78 @@
 Microsoft Visual Studio Solution File, Format Version 12.00
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "InterceptorTGUI", "InterceptorTGUI.csproj", "{B1DABEE4-1BF9-4A87-9393-B42DCA1C8835}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Interceptor.Core", "src\Interceptor.Core\Interceptor.Core.csproj", "{A74C6E21-BF10-4D9C-8E20-000000000001}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Interceptor.Sdk", "src\Interceptor.Sdk\Interceptor.Sdk.csproj", "{A74C6E21-BF10-4D9C-8E20-000000000002}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Interceptor.Modules.Navigation", "src\Modules\Interceptor.Modules.Navigation\Interceptor.Modules.Navigation.csproj", "{A74C6E21-BF10-4D9C-8E20-000000000003}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Interceptor.Modules.Personnel", "src\Modules\Interceptor.Modules.Personnel\Interceptor.Modules.Personnel.csproj", "{A74C6E21-BF10-4D9C-8E20-000000000004}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Interceptor.Modules.Engineering", "src\Modules\Interceptor.Modules.Engineering\Interceptor.Modules.Engineering.csproj", "{A74C6E21-BF10-4D9C-8E20-000000000005}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Interceptor.Modules.Atmospherics", "src\Modules\Interceptor.Modules.Atmospherics\Interceptor.Modules.Atmospherics.csproj", "{A74C6E21-BF10-4D9C-8E20-000000000006}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Interceptor.Modules.BlueMoon", "src\Interceptor.Modules.BlueMoon\Interceptor.Modules.BlueMoon.csproj", "{A74C6E21-BF10-4D9C-8E20-000000000007}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Interceptor.Core.Tests", "tests\Interceptor.Core.Tests\Interceptor.Core.Tests.csproj", "{A74C6E21-BF10-4D9C-8E20-000000000008}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Interceptor.Sdk.Tests", "tests\Interceptor.Sdk.Tests\Interceptor.Sdk.Tests.csproj", "{A74C6E21-BF10-4D9C-8E20-000000000009}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Interceptor.Recorder", "tools\Interceptor.Recorder\Interceptor.Recorder.csproj", "{A74C6E21-BF10-4D9C-8E20-00000000000A}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Interceptor.Consumer", "examples\Interceptor.Consumer\Interceptor.Consumer.csproj", "{A74C6E21-BF10-4D9C-8E20-00000000000B}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
 		Release|Any CPU = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{A74C6E21-BF10-4D9C-8E20-000000000001}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000001}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000001}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000001}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000002}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000002}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000002}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000002}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000003}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000003}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000003}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000003}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000004}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000004}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000004}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000004}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000005}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000005}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000005}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000005}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000006}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000006}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000006}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000006}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000007}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000007}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000007}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000007}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000008}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000008}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000008}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000008}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000009}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000009}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000009}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-000000000009}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-00000000000A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-00000000000A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-00000000000A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-00000000000A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-00000000000B}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-00000000000B}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-00000000000B}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A74C6E21-BF10-4D9C-8E20-00000000000B}.Release|Any CPU.Build.0 = Release|Any CPU
 		{B1DABEE4-1BF9-4A87-9393-B42DCA1C8835}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{B1DABEE4-1BF9-4A87-9393-B42DCA1C8835}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{B1DABEE4-1BF9-4A87-9393-B42DCA1C8835}.Release|Any CPU.ActiveCfg = Release|Any CPU

@@ -31,3 +31,4 @@ jobs:
       - run: dotnet build tools/Interceptor.Recorder/Interceptor.Recorder.csproj -c Release
       - run: dotnet bin/Release/net10.0/InterceptorTGUI.dll --validate-recording fixtures/replay-gps.json
       - run: python3 tests/replay-host.test.py
+      - run: dotnet build examples/Interceptor.Consumer/Interceptor.Consumer.csproj -c Release

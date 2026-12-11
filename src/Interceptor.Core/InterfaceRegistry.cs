@@ -52,25 +52,3 @@ public sealed class InterfaceRegistry
         }).ToArray();
     }
 }
-
-public static class BuiltInInterfaceCatalog
-{
-    public static InterfaceRegistry Create() => new(new InterfaceDefinition[]
-    {
-        new("navigation","gps",1,["Gps"],
-            ["currentArea","currentCoords","globalmode","power","tag","signals","updating"],
-            "GPS display state"),
-        new("personnel","manifest",1,["CrewManifest","NtosCrewManifest"],
-            ["manifest","positions","department_names"],
-            "Authorized manifest display"),
-        new("engineering","power",1,["PowerMonitor","NtosPowerMonitor"],
-            ["history","areas"], "Power monitor display"),
-        new("engineering","supermatter",1,["SupermatterMonitor","NtosSupermatterMonitor"],
-            ["active","singlecrystal","SM_uid","SM_area_name","SM_integrity","SM_power","SM_ambienttemp","gases","supermatters"],
-            "Supermatter monitor display"),
-        new("atmospherics","scan",1,["NtosAtmos"],
-            ["AirTemp","AirPressure","AirData"], "Atmospheric readings"),
-        new("atmospherics","alerts",1,["AtmosAlertConsole"],
-            ["priority","minor"], "Atmospheric alert display")
-    });
-}
