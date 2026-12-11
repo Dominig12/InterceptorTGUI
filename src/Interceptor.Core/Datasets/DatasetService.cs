@@ -14,9 +14,11 @@ public sealed class DatasetService
         this.store=store;
         foreach(var n in normalizers)
         {
-            var aliases=registry.Definitions.Where(x=>x.Module==n.Module&&x.Dataset==n.Name)
-                .SelectMany(x=>x.Interfaces).Distinct(StringComparer.Ordinal).ToArray();
+            var definitions=registry.Definitions.Where(x=>x.Module==n.Module&&x.Dataset==n.Name).ToArray();
+            var aliases=definitions.SelectMany(x=>x.Interfaces).Distinct(StringComparer.Ordinal).ToArray();
             if(aliases.Length==0)throw new ArgumentException("Normalizer has no registered interface");
+            if(definitions.Any(d=>d.SchemaVersion!=n.SchemaVersion))
+                throw new ArgumentException("Normalizer schema version differs from its registered interface.");
             entries.Add((n.Module,n.Name),(new(n.Module,n.Name,n.SchemaVersion,n.Model,Array.AsReadOnly(aliases)),n));
         }
     }

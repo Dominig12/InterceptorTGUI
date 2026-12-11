@@ -11,11 +11,26 @@ public sealed class DatasetRegistration
     public Type ValueType { get; }
 
     private DatasetRegistration(InterfaceDefinition definition,IDatasetNormalizer normalizer,Type valueType)
-    { Definition=definition with { Interfaces=Array.AsReadOnly(definition.Interfaces.ToArray()), Fields=Array.AsReadOnly(definition.Fields.ToArray()) };Normalizer=normalizer;ValueType=valueType; }
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(definition.Interfaces);
+        ArgumentNullException.ThrowIfNull(definition.Fields);
+        Definition=definition with
+        {
+            Interfaces=Array.AsReadOnly(definition.Interfaces.Distinct(StringComparer.Ordinal).ToArray()),
+            Fields=Array.AsReadOnly(definition.Fields.Distinct(StringComparer.Ordinal).ToArray())
+        };
+        Normalizer=normalizer;
+        ValueType=valueType;
+    }
 
     public static DatasetRegistration Create<T>(InterfaceDefinition definition,Func<JsonElement,T> normalize)
-        where T:class =>
-        new(definition,new DatasetNormalizer<T>(definition.Module,definition.Dataset,normalize,definition.SchemaVersion),typeof(T));
+        where T:class
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(normalize);
+        return new(definition,new DatasetNormalizer<T>(definition.Module,definition.Dataset,normalize,definition.SchemaVersion),typeof(T));
+    }
 }
 
 public interface IInterceptorModule
@@ -59,9 +74,8 @@ public sealed class ModuleCatalog
                     !ValidSchemaName(n.Model)||!models.Add(n.Model)||!models.Add(n.Model+"Record"))
                     throw new ArgumentException("Invalid or duplicate dataset registration.");
                 if(d.Interfaces is null||d.Fields is null)throw new ArgumentException("Missing dataset schema.");
-                var frozen=d with { Interfaces=Array.AsReadOnly(d.Interfaces.ToArray()), Fields=Array.AsReadOnly(d.Fields.ToArray()) };
                 registrations.Add(registration);
-                datasets.Add(new(d.Module,d.Dataset,d.SchemaVersion,n.Model,frozen.Interfaces));
+                datasets.Add(new(d.Module,d.Dataset,d.SchemaVersion,n.Model,d.Interfaces));
             }
             descriptors.Add(new(module.Id,module.Description,Array.AsReadOnly(datasets.ToArray())));
         }

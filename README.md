@@ -198,3 +198,5 @@ dotnet run --project examples/Interceptor.Consumer -- http://127.0.0.1:5001
 ```
 
 The example requires no module or host reference and watches the typed GPS cache. Ctrl+C cancels the subscription.
+
+The replay smoke test also compares the module catalog with the public dataset catalog, checks read-key protection, and resolves every local reference in the actual generated OpenAPI document. DatasetService rejects normalizers whose schema versions disagree with the registered interfaces.

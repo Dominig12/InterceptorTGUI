@@ -14,6 +14,26 @@ ROOT = Path(__file__).resolve().parents[1]
 DLL = ROOT / "bin" / "Release" / "net10.0" / "InterceptorTGUI.dll"
 FIXTURE = ROOT / "fixtures" / "replay-gps.json"
 
+def validate_schema_refs(document):
+    """Check all local JSON pointers after embedding generated DTO schemas."""
+    def walk(node):
+        if isinstance(node, dict):
+            if "$ref" in node:
+                reference = node["$ref"]
+                assert reference.startswith("#/"), reference
+                target = document
+                for segment in reference[2:].split("/"):
+                    part = segment.replace("~1", "/").replace("~0", "~")
+                    target = target[int(part)] if isinstance(target, list) else target[part]
+                assert isinstance(target, (dict, bool)), reference
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+    walk(document)
+
+
 def run():
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -59,6 +79,27 @@ def run():
                         raise AssertionError("Replay host did not start")
                     time.sleep(0.1)
             assert health["mode"] == "replay"
+            modules = get("/api/v1/module-catalog")
+            assert {m["id"] for m in modules} == {"navigation", "personnel", "engineering", "atmospherics"}
+            definitions = get("/api/v1/datasets")
+            registered = {(d["module"], d["name"], d["schemaVersion"], d["model"])
+                          for module in modules for d in module["datasets"]}
+            assert registered == {(d["module"], d["name"], d["schemaVersion"], d["model"])
+                                  for d in definitions}
+            assert len(registered) == 6
+            expect_status("/api/v1/module-catalog", 401)
+            expect_status("/api/v1/openapi.json", 401)
+            document = get("/api/v1/openapi.json")
+            assert document["openapi"] == "3.1.0"
+            validate_schema_refs(document)
+            schemas = document["components"]["schemas"]
+            for module, name, version, model in registered:
+                assert model in schemas
+                props = schemas[model + "Record"]["properties"]
+                assert props["module"]["const"] == module
+                assert props["name"]["const"] == name
+                assert props["schemaVersion"]["const"] == version
+            print("PASS module registry and generated OpenAPI references")
             expect_status("/api/v1/health", 401)
             expect_status("/api/v1/ingest", 403, ingest, b"{}")
             expect_status("/api/v1/capture", 403, ingest, b"{}")

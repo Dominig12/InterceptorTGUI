@@ -206,6 +206,18 @@ Check(custom.Registry.Find("ExampleDisplay") is not null&&
     "new module registered with versioned generated schema");
 try{_=new ModuleCatalog([new ExampleModule(),new ExampleModule()]);throw new Exception("Duplicate module accepted");}
 catch(ArgumentException){}
+try
+{
+    _=new DatasetService(new StateStore(new TguiProtocol(),["ExampleDisplay"]),custom.Registry,
+        [new DatasetNormalizer<ExampleReading>("example","reading",d=>new ExampleReading(null),1)]);
+    throw new Exception("Mismatched normalizer schema accepted");
+}
+catch(ArgumentException){}
+var duplicateAliases=DatasetRegistration.Create<ExampleReading>(
+    new("example","reading",2,["ExampleDisplay","ExampleDisplay"],["label","label"],"Synthetic"),
+    d=>new ExampleReading(null));
+Check(duplicateAliases.Definition.Interfaces.Count==1&&duplicateAliases.Definition.Fields.Count==1,
+    "registration canonicalizes aliases and fields");
 Console.WriteLine("All contract checks passed.");
 
 sealed class CaptureTestClock : TimeProvider
