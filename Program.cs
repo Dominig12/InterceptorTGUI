@@ -5,6 +5,28 @@ using System.Text.Json;
 using Interceptor.Core;
 using Interceptor.Host;
 
+// CLI validation uses the exact same registry and validation as managed startup.
+if (args.Length > 0 && args[0] == "--validate-settings")
+{
+    if (args.Length != 2)
+    {
+        Console.Error.WriteLine("Usage: --validate-settings <file>");
+        Environment.ExitCode = 2;
+        return;
+    }
+    try
+    {
+        _ = new ManagedSettingsStore(args[1], BuiltInInterfaceCatalog.Create()).Read();
+        Console.WriteLine("Managed settings are valid.");
+    }
+    catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or ArgumentException)
+    {
+        Console.Error.WriteLine("Managed settings validation failed: " + ex.GetType().Name);
+        Environment.ExitCode = 2;
+    }
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 var options = builder.Configuration.GetSection("Interceptor");
 var registry = BuiltInInterfaceCatalog.Create();
@@ -141,7 +163,7 @@ if (managedStore is not null && activeSettings is not null)
             var pending = store.Read();
             return Results.Ok(new { active, pending, restartRequired = !ManagedSettingsStore.Same(active, pending.Settings) });
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
         { return Results.Problem("Managed settings cannot be read."); }
     });
     api.MapPut("/admin/settings", (SettingsUpdate update) =>
@@ -154,7 +176,7 @@ if (managedStore is not null && activeSettings is not null)
                 "saved" => 200, "conflict" => 409, _ => 400
             });
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
         { return Results.Problem("Managed settings cannot be written."); }
     });
 }

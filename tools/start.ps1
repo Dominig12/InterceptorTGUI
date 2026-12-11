@@ -8,7 +8,7 @@ if (!(Test-Path $settingsPath) -or !(Test-Path $keysPath)) { throw 'Run tools/se
 $keys = Get-Content -Raw $keysPath | ConvertFrom-Json
 function Unprotect-Key([string]$encrypted) {
     $secure = ConvertTo-SecureString $encrypted
-    return (New-Object System.Net.NetworkCredential('', $secure)).Password
+    return ([System.Net.NetworkCredential]::new('', $secure)).Password
 }
 $names = @('Interceptor__IngestKey','Interceptor__ReadKey','Interceptor__AdminKey','Interceptor__ManagedSettings')
 $previous = @{}
@@ -27,8 +27,11 @@ try {
         return
     }
     $project = Join-Path $PSScriptRoot '../InterceptorTGUI.csproj'
-    & dotnet run --project $project --no-launch-profile
-    if ($LASTEXITCODE -ne 0) { throw "Service exited with code $LASTEXITCODE." }
+    Push-Location (Split-Path -Parent $project)
+    try {
+        & dotnet run --project $project --no-launch-profile
+        if ($LASTEXITCODE -ne 0) { throw "Service exited with code $LASTEXITCODE." }
+    } finally { Pop-Location }
 } finally {
     foreach ($name in $names) { [Environment]::SetEnvironmentVariable($name,$previous[$name],'Process') }
 }
