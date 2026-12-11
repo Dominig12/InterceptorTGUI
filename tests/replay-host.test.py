@@ -84,6 +84,8 @@ def run():
                         raise AssertionError("Replay host did not start")
                     time.sleep(0.1)
             assert health["mode"] == "replay"
+            if expected_version := os.environ.get("INTERCEPTOR_EXPECT_VERSION"):
+                assert health["version"] == expected_version, health
             modules = get("/api/v1/module-catalog")
             assert {m["id"] for m in modules} == {"navigation", "personnel", "engineering", "atmospherics", "research"}
             definitions = get("/api/v1/datasets")

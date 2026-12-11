@@ -269,6 +269,7 @@ try {
     $paths = @($changes.Keys | Where-Object { $_ -ne $manifestName } | Sort-Object) + @($manifestName)
     Assert-Stopped
     $backup = New-Backup $paths
+    Write-Host "Recovery backup created: $backup"
     try {
         foreach ($rel in $paths) {
             $target = Safe-Path $root $rel

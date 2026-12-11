@@ -50,7 +50,7 @@ jobs:
     needs: [verify, nuget-package]
     runs-on: windows-latest
     env:
-      SDK_VERSION: ${{ inputs.release_version || format('0.1.0-preview.{0}.{1}', github.run_id, github.run_attempt) }}
+      SDK_VERSION: ${{ inputs.release_version || format('0.0.{0}-preview.{1}', github.run_number, github.run_attempt) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -78,6 +78,9 @@ jobs:
         shell: pwsh
         run: |
           $zip = Get-Item "artifacts/InterceptorTGUI-$env:SDK_VERSION-win-x64.zip"
+          python tests/verify-release-archive.py $zip.FullName $env:SDK_VERSION
+          if ($LASTEXITCODE -ne 0) { throw 'Release archive manifest verification failed.' }
+          $env:INTERCEPTOR_EXPECT_VERSION = $env:SDK_VERSION
           $dest = Join-Path $env:RUNNER_TEMP 'interceptor-extracted'
           Expand-Archive $zip.FullName $dest
           $env:INTERCEPTOR_TEST_EXE = Join-Path $dest 'InterceptorTGUI.exe'
@@ -101,7 +104,7 @@ jobs:
     needs: verify
     runs-on: ubuntu-latest
     env:
-      SDK_VERSION: ${{ inputs.release_version || format('0.1.0-preview.{0}.{1}', github.run_id, github.run_attempt) }}
+      SDK_VERSION: ${{ inputs.release_version || format('0.0.{0}-preview.{1}', github.run_number, github.run_attempt) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4

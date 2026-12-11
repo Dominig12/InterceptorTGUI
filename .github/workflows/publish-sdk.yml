@@ -93,7 +93,7 @@ jobs:
         shell: bash
         run: |
           name="InterceptorTGUI-$SDK_VERSION-win-x64.zip"
-          (cd distribution && sha256sum --check "$name.sha256")
+          (cd distribution && tr -d '\r' < "$name.sha256" | sha256sum --check -)
           gh release create "v$SDK_VERSION" \
             --target "$GITHUB_SHA" --prerelease --title "InterceptorTGUI $SDK_VERSION" \
             --generate-notes "distribution/$name" "distribution/$name.sha256" release-packages/*.nupkg

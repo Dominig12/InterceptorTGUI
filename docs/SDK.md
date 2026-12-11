@@ -4,7 +4,7 @@ Read-only typed client for an independently running InterceptorTGUI host. Target
 
 ## Installation from CI or a local feed
 
-Download the `InterceptorTGUI-NuGet` artifact from a successful GitHub Actions run. Extract all .nupkg files into a directory. CI artifacts remain available independently of registry publication. Use the actual version in the filenames (the CI version is 0.1.0-preview.<run-id>.<attempt>).
+Download the `InterceptorTGUI-NuGet` artifact from a successful GitHub Actions run. Extract all .nupkg files into a directory. CI artifacts remain available independently of registry publication. Use the actual version in the filenames (standalone verification builds use 0.0.<run-number>-preview.<attempt>; published releases use the configured major.minor series).
 
 ```powershell
 dotnet nuget add source "C:\NuGet\InterceptorTGUI" --name InterceptorLocal
