@@ -28,8 +28,8 @@ if (@(Get-ChildItem -LiteralPath $root -Force).Count) { throw 'Current directory
 if ([bool]$ArchivePath -ne [bool]$ChecksumPath) { throw 'Specify ArchivePath and ChecksumPath together.' }
 $allowed = @($Interfaces -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ } | Select-Object -Unique)
 if (!$allowed.Count) { throw 'Specify explicitly authorized interface names.' }
-if ($EnableActions -and !(@($allowed | Where-Object { $_ -cin @('Gps','Telesci') }).Count)) {
-    throw 'Actions currently require an authorized Gps or Telesci interface.'
+if ($EnableActions -and !(@($allowed | Where-Object { $_ -cin @('Gps','Telesci','ArcadeTetris','NtosTetris','ProblemComputer') }).Count)) {
+    throw 'Actions require at least one authorized action-capable interface: Gps, Telesci, ArcadeTetris, NtosTetris or ProblemComputer.'
 }
 $app = Join-Path $root 'app'
 $state = Join-Path $app 'data'
