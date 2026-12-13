@@ -102,3 +102,7 @@ Package visibility, licensing and trusted policies remain owner-controlled.
 ## Optional input client
 
 The unified InterceptorClient exposes queries, subscriptions and Actions using a single HttpClient. Configure a distinct optional ActionKey via AddInterceptorClient(uri, readKey, actionKey). Typed TelescienceActions methods work directly on InterceptorClient. Legacy standalone InterceptorActionClient and DI registration remain available for compatibility. See [action API](https://github.com/Dominig12/InterceptorTGUI/blob/master/docs/ACTIONS.md) for local opt-in, supported operations and receipt semantics. A dispatched receipt is not game-server success.
+
+## Games datasets
+
+Use DatasetKeys.Tetris and DatasetKeys.ProblemComputer with the existing GetDatasetAsync/WatchDatasetAsync methods. See [games integration](GAMES.md) for limitations and supported actions.

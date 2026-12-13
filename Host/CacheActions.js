@@ -10,7 +10,7 @@
   }
   function ready() {
     var c=current();
-    if(!c||document.visibilityState==='hidden'||(c.name!=='Gps'&&c.name!=='Telesci'))return null;
+    if(!c||document.visibilityState==='hidden'||(['Gps','Telesci','ProblemComputer','ArcadeTetris','NtosTetris'].indexOf(c.name)<0))return null;
     // The observer runs before the app reducer. Confirm the currently rendered backend
     // is interactive too; a pending/suspended/new window must never receive the old action.
     try{
@@ -93,6 +93,18 @@
       var icons={power:'power-off',updating:flag(data.updating)?'unlock':'lock',globalmode:'sync'};
       if(!empty(params)||!own(icons,action))return Promise.resolve('rejected');
       el=button(section('Control'),null,icons[action]);
+    }else if(context.name==='ProblemComputer'){
+      if(!empty(params))return Promise.resolve('rejected');
+      var label=action==='back_to_menu'?(data.screen==='game'?'Назад в меню':data.screen==='result'?'В меню':null):
+        action==='play_again'&&data.screen==='result'?'Играть ещё':null;
+      if(!label)return Promise.resolve('rejected');
+      el=button(document,label,null);
+    }else if(context.name==='ArcadeTetris'||context.name==='NtosTetris'){
+      if(!empty(params))return Promise.resolve('rejected');
+      var controls=section('Управление');
+      if(action==='start')el=button(controls,'Старт',null)||button(controls,'Новая игра',null);
+      else if(action==='pause')el=button(controls,'Пауза',null)||button(controls,'Продолжить',null);
+      else return Promise.resolve('rejected');
     }else{
       if(!flag(data.telepad))return Promise.resolve('rejected');
       var sliders={setRotation:['Set Bearing',-900,900],setAngle:['Set Elevation',1,90],setSector:['Set Sector',5,15]};

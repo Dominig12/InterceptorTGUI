@@ -7,5 +7,6 @@
     <ProjectReference Include="../Modules/Interceptor.Modules.Engineering/Interceptor.Modules.Engineering.csproj" />
     <ProjectReference Include="../Modules/Interceptor.Modules.Atmospherics/Interceptor.Modules.Atmospherics.csproj" />
     <ProjectReference Include="../Modules/Interceptor.Modules.Research/Interceptor.Modules.Research.csproj" />
+    <ProjectReference Include="../Modules/Interceptor.Modules.Games/Interceptor.Modules.Games.csproj" />
   </ItemGroup>
 </Project>

@@ -84,3 +84,13 @@ test('techweb visible fields, lock lifecycle and unlock reset',async()=>{
   assert.equal(s.calls[3].body.eventType,'reset');
   assert.equal(s.calls[3].body.payload.data.nodes,undefined);
 });
+
+test('problem computer exports only visible task fields',async()=>{
+  const s=setup({...settings,fields:{ProblemComputer:['screen','currentGame','gameData','lastMessage']}});
+  s.observe(update({screen:'game',currentGame:'math',gameData:{question:'1+1',answer:2},lastMessage:'old'},'ProblemComputer'));
+  await flush();
+  assert.deepEqual(s.calls[0].body.payload.data.gameData,{question:'1+1'});
+  assert.equal(s.calls[0].body.payload.data.lastMessage,null);
+  s.observe(update({screen:'menu'},'ProblemComputer')); await flush();
+  assert.equal(s.calls[1].body.payload.data.gameData,null);
+});

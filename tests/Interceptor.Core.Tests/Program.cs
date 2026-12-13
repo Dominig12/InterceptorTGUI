@@ -120,7 +120,7 @@ try
 finally { Directory.Delete(settingsDirectory,true); }
 var normalizedStore = new StateStore(new TguiProtocol(), ["Gps","NtosAtmos","PowerMonitor"]);
 var datasets = new DatasetService(normalizedStore,BuiltInInterfaceCatalog.Create(),BlueMoonDatasets.Create());
-Check(datasets.List().Length == 10,"ten normalized dataset definitions");
+Check(datasets.List().Length == 12,"twelve normalized dataset definitions");
 var gpsPayload = """{"config":{"interface":"Gps","window":{"key":"g"}},"data":{"tag":"A","currentCoords":"1, 2, 3","power":1,"signals":[]}}""";
 normalizedStore.Apply(Ev(1,"reset",gpsPayload));
 var gps = datasets.Read("navigation","gps").Single();
@@ -192,9 +192,18 @@ try
 }
 finally{Directory.Delete(replayDirectory,true);}
 var moduleCatalog=BlueMoonModules.Create();
-Check(moduleCatalog.Modules.Count==5&&moduleCatalog.Registrations.Count==10,"module composition");
-Check(moduleCatalog.Registry.Definitions.Count==10&&moduleCatalog.Normalizers().Count()==10,"single declaration supplies registry and normalizers");
+Check(moduleCatalog.Modules.Count==6&&moduleCatalog.Registrations.Count==12,"module composition");
+Check(moduleCatalog.Registry.Definitions.Count==12&&moduleCatalog.Normalizers().Count()==12,"single declaration supplies registry and normalizers");
 Check(moduleCatalog.Registrations.All(r=>r.Definition.SchemaVersion==r.Normalizer.SchemaVersion),"module schema versions consistent");
+var tetrisNormalizer=moduleCatalog.Normalizers().Single(n=>n.Module=="games"&&n.Name=="tetris");
+var tetrisSample=JsonSerializer.SerializeToElement(new { personal_best=900,display=new {board=Enumerable.Repeat("..........",20).ToArray(),nextPiece="T",score=20,level=1,lines=0,paused=false,gameOver=false} });
+var tetrisValue=tetrisNormalizer.Normalize(tetrisSample);
+Check(tetrisValue.GetProperty("display").GetProperty("board").GetArrayLength()==20&&tetrisValue.GetProperty("display").GetProperty("nextPiece").GetString()=="T","Tetris visible board");
+var problemNormalizer=moduleCatalog.Normalizers().Single(n=>n.Module=="games"&&n.Name=="problem-computer");
+var problemValue=problemNormalizer.Normalize(JsonDocument.Parse("""{"screen":"game","currentGame":"signal","difficulty":"Easy","gameData":{"sequence":[1,2,3],"hint":"example","answer":4}}""").RootElement);
+Check(problemValue.GetProperty("task").GetProperty("sequence").GetArrayLength()==3&&!problemValue.GetProperty("task").TryGetProperty("answer",out _),"Problem Computer visible task");
+var problemMenu=problemNormalizer.Normalize(JsonDocument.Parse("""{"screen":"menu","currentGame":"math","gameData":{"question":"stale"}}""").RootElement);
+Check(problemMenu.GetProperty("task").ValueKind==JsonValueKind.Null,"Problem Computer hides stale task");
 var generatedDoc=DatasetOpenApi.Create(moduleCatalog);
 var schemas=generatedDoc["components"]!["schemas"]!.AsObject();
 Check(schemas.ContainsKey("GpsReading")&&schemas.ContainsKey("GpsReadingRecord")&&

@@ -18,6 +18,23 @@
     }
     return value;
   }
+  function isTetris(name) { return name === 'ArcadeTetris' || name === 'NtosTetris'; }
+  // Restrict nested task payload to what the actual screen renders. No solutions or hidden fields.
+  function visibleProblem(d) {
+    var task = d.gameData, out = Object.create(null);
+    if (d.screen !== 'game' || !task || typeof task !== 'object') return null;
+    if (d.currentGame === 'math' && typeof task.question === 'string') out.question = task.question.slice(0,2048);
+    if (d.currentGame === 'signal') {
+      if (Array.isArray(task.sequence) && task.sequence.length <= 64 &&
+          task.sequence.every(function(n){return typeof n==='number' && isFinite(n);})) out.sequence=task.sequence.slice();
+      if (typeof task.hint==='string') out.hint=task.hint.slice(0,512);
+    }
+    if (d.currentGame === 'wires' && Array.isArray(task.pairs) && task.pairs.length <= 32)
+      out.pairs=task.pairs.filter(function(p){return p&&typeof p.id==='number'&&isFinite(p.id)&&
+        ['red','blue','green','yellow','purple','orange','cyan'].indexOf(p.color)>=0;})
+        .map(function(p){return {id:p.id,color:p.color};});
+    return out;
+  }
   function queue(type, payload) {
     if (disabled) return;
     pending = { type: type, payload: payload, epoch: epoch };
@@ -25,7 +42,16 @@
   }
   function snapshot() {
     // Capture a detached snapshot: subsequent game updates never mutate a queued body.
-    return {config: cfg, data: sanitize(data)};
+    var safe = sanitize(data);
+    if (cfg.interface === 'ProblemComputer') {
+      if (own(safe,'gameData')) safe.gameData=visibleProblem(safe);
+      if (safe.screen !== 'result') {
+        if (own(safe,'lastResult')) safe.lastResult=null;
+        if (own(safe,'lastPoints')) safe.lastPoints=null;
+        if (own(safe,'lastMessage')) safe.lastMessage=null;
+      }
+    }
+    return {config: cfg, data: safe};
   }
   function pump() {
     if (disabled || inFlight || retryTimer || !pending) return;
@@ -101,7 +127,7 @@
       [p.static_data,p.data].forEach(function(section) {
         if (!section || typeof section !== 'object' || Array.isArray(section)) return;
         fields.forEach(function(k) {
-          if (!excluded.test(k) && own(section,k)) data[k] = sanitize(section[k]);
+          if (!(isTetris(name)&&k==='display') && !excluded.test(k) && own(section,k)) data[k] = sanitize(section[k]);
         });
       });
       // The Techweb UI hides research behind its lock screen. Never export that hidden view.
@@ -124,6 +150,55 @@
     if (active && !pending && !inFlight && !retryTimer)
       queue(sentEpoch === epoch ? 'heartbeat' : 'reset',sentEpoch === epoch ? {} : snapshot());
   },15000);
+  // Sample only the rendered Canvas and visible statistics. No React internals.
+  // Active and locked cells are intentionally not distinguished; ghost shading is omitted.
+  var palette = {'0,240,240':'I','240,240,0':'O','160,0,240':'T','0,240,0':'S','240,0,0':'Z','0,0,240':'J','240,160,0':'L'};
+  function pixel(pixels,offset) {
+    return palette[pixels[offset]+','+pixels[offset+1]+','+pixels[offset+2]] || '.';
+  }
+  function visible(el) {
+    return el && el.getClientRects().length > 0 &&
+      window.getComputedStyle(el).visibility === 'visible' &&
+      window.getComputedStyle(el).display !== 'none';
+  }
+  function readTetris() {
+    if (typeof document === 'undefined' || document.visibilityState === 'hidden') return null;
+    var canvas=document.querySelectorAll('.ArcadeTetris__canvas');
+    var preview=document.querySelectorAll('.ArcadeTetris__preview');
+    if(canvas.length!==1||preview.length!==1||!visible(canvas[0])||!visible(preview[0]))return null;
+    var c=canvas[0], p=preview[0], cell=c.width/10;
+    if((cell!==20&&cell!==22)||c.height!==20*cell||
+        !((p.width===80&&p.height===50)||(p.width===70&&p.height===45)))return null;
+    var pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+    var rows=[];
+    for(var r=0;r<20;r++){
+      var row='';
+      for(var col=0;col<10;col++)row+=pixel(pixels,4*((r*cell+Math.floor(cell/2))*c.width+col*cell+Math.floor(cell/2)));
+      rows.push(row);
+    }
+    var pp=p.getContext('2d').getImageData(0,0,p.width,p.height).data, next=null;
+    for(var i=0;i<pp.length;i+=4){var symbol=pixel(pp,i);if(symbol!=='.'){if(next&&next!==symbol)return null;next=symbol;}}
+    var stats=Object.create(null), nodes=document.querySelectorAll('.ArcadeTetris__stat');
+    Array.prototype.forEach.call(nodes,function(el){
+      if(!visible(el)||el.children.length<2)return;
+      var label=el.children[0].textContent.trim(), raw=el.children[1].textContent.trim();
+      if(/^\d{1,10}$/.test(raw))stats[label]=Number(raw);
+    });
+    if(!own(stats,'Счёт')||!own(stats,'Уровень')||!own(stats,'Линии'))return null;
+    var overlays=Array.prototype.filter.call(document.querySelectorAll('.ArcadeTetris__overlay'),visible);
+    var overlay=overlays.map(function(el){return el.textContent;}).join(' ');
+    return {board:rows,nextPiece:next,score:stats['Счёт'],level:stats['Уровень'],lines:stats['Линии'],
+      paused:overlay.indexOf('ПАУЗА')>=0,gameOver:overlay.indexOf('ИГРА ОКОНЧЕНА')>=0};
+  }
+  setInterval(function(){
+    if(!active||disabled||!cfg||!isTetris(cfg.interface)||settings.fields[cfg.interface].indexOf('display')<0)return;
+    try {
+      var display=readTetris();
+      if(JSON.stringify(data.display)===JSON.stringify(display))return;
+      data.display=display;
+      queue('update',snapshot());
+    }catch(_){if(data.display){data.display=null;queue('update',snapshot());}}
+  },250);
   if (typeof window.addEventListener === 'function')
     window.addEventListener('pagehide',function() { deactivate('close'); });
 })(/*__INTERCEPTOR_CONFIG__*/null);

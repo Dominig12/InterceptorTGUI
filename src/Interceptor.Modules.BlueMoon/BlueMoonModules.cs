@@ -6,6 +6,7 @@ using Interceptor.Modules.Personnel;
 using Interceptor.Modules.Engineering;
 using Interceptor.Modules.Atmospherics;
 using Interceptor.Modules.Research;
+using Interceptor.Modules.Games;
 
 namespace Interceptor.Modules.BlueMoon
 {
@@ -13,7 +14,7 @@ namespace Interceptor.Modules.BlueMoon
     {
         public static ModuleCatalog Create() => new(new IInterceptorModule[]
         {
-            new NavigationModule(), new PersonnelModule(), new EngineeringModule(), new AtmosphericsModule(), new ResearchModule()
+            new NavigationModule(), new PersonnelModule(), new EngineeringModule(), new AtmosphericsModule(), new ResearchModule(), new GamesModule()
         });
     }
 }

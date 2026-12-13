@@ -1,0 +1,16 @@
+# Games integration
+
+Source inspected: BlueMoon master 549847fc2f88c9f73efdc38c54de9e6323e9da37. TGUI files ArcadeTetris.js, NtosTetris.js, ProblemComputer.tsx. The two Tetris games maintain live game state entirely in their React class and Canvas. Server data only includes personal best, leaderboard, admin flag and variant-specific cooldown/high score. We exclude leaderboard identifiers and admin controls.
+
+Authorize ArcadeTetris,NtosTetris,ProblemComputer via local setup only where permitted. The games module is discoverable through module catalog and OpenAPI.
+
+| Dataset | Interfaces | SDK |
+| --- | --- | --- |
+| games/tetris | ArcadeTetris, NtosTetris | DatasetKeys.Tetris |
+| games/problem-computer | ProblemComputer | DatasetKeys.ProblemComputer |
+
+Tetris display is sampled every 250 ms from the visible board and preview canvas plus statistics. Board contains 20 rows of 10 characters (dot or I/O/T/S/Z/J/L), sampled from the solid cell centers. The active piece and settled blocks are not separated. Ghost shading is omitted. Preview is a piece letter when identifiable. Unsupported/hidden canvas yields null. No internal React state, hidden RNG, score modification or score submission. The 250 ms sampling is best-effort and not a frame-accurate engine trace.
+
+Problem Computer has menu, game and result screens; math question, signal sequence/hint and wire color/ID pairs are exposed only for the current game. No hidden solutions or wire internal coordinates. Charges and reward type are included, result fields only on the result screen. The exact server-side DM implementation was not located; contracts are based on the visible TGUI. 
+
+Read with client.WatchDatasetAsync(DatasetKeys.Tetris, ct) or client.WatchDatasetAsync(DatasetKeys.ProblemComputer, ct). Optional actions require the ActionKey: StartTetrisAsync, ToggleTetrisPauseAsync, BackToProblemMenuAsync and PlayProblemAgainAsync. They use the actual visible UI controls, not arbitrary TGUI messages. Directional input, game/difficulty selection, wire interactions and answer submission are not implemented in this initial adapter. Dispatch is not server-side acceptance. Live DreamSeeker verification is required; the UI and renderer can change.

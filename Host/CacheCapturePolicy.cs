@@ -25,11 +25,41 @@ public sealed class CacheCapturePolicy
         Fields = allowedInterfaces.Distinct(StringComparer.Ordinal)
             .Select(name => (name, fields: config.GetSection("Fields:" + name).Get<string[]>()
                 ?? registry.Find(name)?.Fields.ToArray() ?? []))
-            .Select(x => (x.name, fields: x.name is "Techweb" or "NtosTechweb"
+            .Select(x => (x.name, fields: x.name is "Techweb" or "NtosTechweb" or "ProblemComputer" or "ArcadeTetris" or "NtosTetris"
                 ? x.fields.Intersect(registry.Find(x.name)?.Fields ?? Array.Empty<string>(), StringComparer.Ordinal).ToArray()
                 : x.name == "Experimentor" ? x.fields.Where(f => f != "loaded_item_ref").ToArray() : x.fields))
             .Where(x => x.fields.Length > 0 && (x.name is not ("Techweb" or "NtosTechweb") || x.fields.Contains("locked", StringComparer.Ordinal)))
             .ToDictionary(x => x.name, x => x.fields, StringComparer.Ordinal);
+    }
+
+    private static JsonNode? VisibleProblem(JsonObject data,JsonNode? node)
+    {
+        if(JsonValues.String(data["screen"])!="game"||node is not JsonObject task)return null;
+        var result=new JsonObject();
+        switch(JsonValues.String(data["currentGame"]))
+        {
+            case "math":
+                if(task["question"] is JsonValue question && question.TryGetValue<string>(out var q) && q.Length<=2048)
+                    result["question"]=q;
+                break;
+            case "signal":
+                if(task["sequence"] is JsonArray seq && seq.Count<=64 && seq.All(n=>n is JsonValue v && v.TryGetValue<double>(out var x)&&double.IsFinite(x)))
+                    result["sequence"]=seq.DeepClone();
+                if(task["hint"] is JsonValue hint && hint.TryGetValue<string>(out var h)&&h.Length<=512)result["hint"]=h;
+                break;
+            case "wires":
+                if(task["pairs"] is JsonArray pairs && pairs.Count<=32)
+                {
+                    var visible=new JsonArray();
+                    foreach(var pair in pairs.OfType<JsonObject>())
+                        if(pair["id"] is JsonValue id && id.TryGetValue<int>(out var n) &&
+                            JsonValues.String(pair["color"]) is "red" or "blue" or "green" or "yellow" or "purple" or "orange" or "cyan")
+                            visible.Add(new JsonObject{["id"]=n,["color"]=pair["color"]!.DeepClone()});
+                    result["pairs"]=visible;
+                }
+                break;
+        }
+        return result;
     }
 
     public bool AllowsOrigin(string origin)
@@ -82,7 +112,9 @@ public sealed class CacheCapturePolicy
             var filtered = new JsonObject();
             foreach (var field in fields)
                 if (obj.TryGetPropertyValue(field, out var node))
-                    filtered[field] = TguiProtocol.Sanitize(node);
+                    filtered[field] = name=="ProblemComputer" && field=="gameData"
+                        ? VisibleProblem(obj,node)
+                        : TguiProtocol.Sanitize(node);
             safe[section] = filtered;
         }
         return input with { Payload = JsonValues.Freeze(safe) };

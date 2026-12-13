@@ -24,7 +24,10 @@ public static class ActionCatalog
         new("Telesci","setSector","ref",5,15),
         new("Telesci","set_power","power",Choices:[5,10,20,25,30,40,50,80,100]),
         new("Telesci","send"),new("Telesci","receive"),new("Telesci","recalibrate"),
-        new("Telesci","eject"),new("Telesci","eject_gps")
+        new("Telesci","eject"),new("Telesci","eject_gps"),
+        new("ProblemComputer","back_to_menu"),new("ProblemComputer","play_again"),
+        new("ArcadeTetris","start"),new("ArcadeTetris","pause"),
+        new("NtosTetris","start"),new("NtosTetris","pause")
     ];
     public static ActionDefinition? Find(string name,string action)=>
         List().FirstOrDefault(d=>d.InterfaceName==name&&d.Name==action);
@@ -49,6 +52,13 @@ public static class ActionCatalog
     {
         if(!Interactive(snapshot)||snapshot.InterfaceName!=definition.InterfaceName||
             !ValidParameters(definition,parameters))return false;
+        if(snapshot.InterfaceName=="ProblemComputer")
+        {
+            var screen=Datasets.DatasetJson.Text(snapshot.Data,"screen");
+            return definition.Name=="back_to_menu"?screen is "game" or "result":screen=="result";
+        }
+        if(snapshot.InterfaceName is "ArcadeTetris" or "NtosTetris")
+            return definition.Name=="start" || Datasets.DatasetJson.Flag(Datasets.DatasetJson.Get(snapshot.Data,"display"),"gameOver")==false;
         if(snapshot.InterfaceName!="Telesci")return true;
         var data=snapshot.Data;
         if(Datasets.DatasetJson.Flag(data,"telepad")!=true)return false;
