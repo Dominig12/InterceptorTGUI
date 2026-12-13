@@ -124,12 +124,17 @@
       cfg = {interface:name,window:{key:key}};
       if (typeof status === 'number') cfg.status = status;
       var fields = settings.fields[name];
+      var previousScreen=data.screen, previousGame=data.currentGame;
+      var suppliedTask=false;
       [p.static_data,p.data].forEach(function(section) {
         if (!section || typeof section !== 'object' || Array.isArray(section)) return;
+        if(own(section,'gameData'))suppliedTask=true;
         fields.forEach(function(k) {
           if (!(isTetris(name)&&k==='display') && !excluded.test(k) && own(section,k)) data[k] = sanitize(section[k]);
         });
       });
+      if(name==='ProblemComputer'&&fields.indexOf('gameData')>=0&&
+          (data.screen!=='game'||(!suppliedTask&&(previousScreen!==data.screen||previousGame!==data.currentGame))))data.gameData=null;
       // The Techweb UI hides research behind its lock screen. Never export that hidden view.
       if ((name === 'Techweb' || name === 'NtosTechweb') &&
           data.locked !== false && data.locked !== 0) {

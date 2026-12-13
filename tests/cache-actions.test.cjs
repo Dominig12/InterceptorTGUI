@@ -6,7 +6,7 @@ const source=fs.readFileSync('Host/CacheActions.js','utf8');
 const flush=()=>new Promise(r=>setImmediate(r));
 function fixture(action,parameters,options={}){
   const events=[],calls=[],timers=[];
-  let state={epoch:1,sequence:1,name:'Telesci',key:'telepad',data:{telepad:1,crystals:2,inserted_gps:1,power_possible:[[5,2],[10,1],[100,0]]}};
+  let state={epoch:1,sequence:1,name:options.interfaceName||'Telesci',key:'telepad',data:options.data||{telepad:1,crystals:2,inserted_gps:1,power_possible:[[5,2],[10,1],[100,0]]}};
   let reply;
   const control={isConnected:true,tagName:'DIV',textContent:'10',getClientRects:()=>[{}],getAttribute:()=>null,
     classList:{contains:()=>false},querySelector:()=>null,click:()=>events.push('click')};
@@ -14,9 +14,9 @@ function fixture(action,parameters,options={}){
   const title={...control,textContent:'Set Power',closest:()=>container};
   const document={visibilityState:'visible',activeElement:null,querySelectorAll:()=>[title]};
   const window={getComputedStyle:el=>({visibility:'visible',display:el.hidden?'none':'block'}),
-    __store__:{getState:()=>({backend:{config:{interface:'Telesci',status:2,window:{key:'telepad'}}}})}};
+    __store__:{getState:()=>({backend:{config:{interface:state.name,status:2,window:{key:'telepad'}}}})}};
   class Event { constructor(type,props){this.type=type;Object.assign(this,props);} }
-  const command={id:'one',sequence:1,interfaceName:'Telesci',windowKey:'telepad',action,parameters,
+  const command={id:'one',sequence:1,interfaceName:state.name,windowKey:'telepad',action,parameters,
     expiresAt:new Date(Date.now()+10000).toISOString(),...options};
   const context=vm.createContext({window,document,MouseEvent:Event,KeyboardEvent:Event,setInterval:fn=>timers.push(fn),setTimeout,clearTimeout,
     fetch:(url,opts)=>{
@@ -71,4 +71,11 @@ test('rendered backend state must match the capture snapshot',async()=>{
   s.window.__store__.getState=()=>({backend:{suspended:true,config:{status:2,interface:'Telesci',window:{key:'telepad'}}}});
   s.tick();await flush();
   assert.equal(s.calls.length,0);
+});
+
+test('problem navigation only invokes visible button',async()=>{
+  const s=fixture('back_to_menu',{}, {interfaceName:'ProblemComputer',data:{screen:'game'}});
+  s.control.textContent='Назад в меню';s.document.querySelectorAll=()=>[s.control];
+  s.tick();s.reply();await flush();
+  assert.deepEqual(s.events,['click']);assert.equal(s.calls[1].body.state,'dispatched');
 });

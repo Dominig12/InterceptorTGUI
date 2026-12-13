@@ -204,6 +204,12 @@ var problemValue=problemNormalizer.Normalize(JsonDocument.Parse("""{"screen":"ga
 Check(problemValue.GetProperty("task").GetProperty("sequence").GetArrayLength()==3&&!problemValue.GetProperty("task").TryGetProperty("answer",out _),"Problem Computer visible task");
 var problemMenu=problemNormalizer.Normalize(JsonDocument.Parse("""{"screen":"menu","currentGame":"math","gameData":{"question":"stale"}}""").RootElement);
 Check(problemMenu.GetProperty("task").ValueKind==JsonValueKind.Null,"Problem Computer hides stale task");
+var gameAction=ActionCatalog.Find("ProblemComputer","select_game")!;
+Check(ActionCatalog.ValidParameters(gameAction,JsonSerializer.SerializeToElement(new{game="math",difficulty="Easy"}))&&
+    !ActionCatalog.ValidParameters(gameAction,JsonSerializer.SerializeToElement(new{game="admin",difficulty="Easy"})),"Problem menu action allowlist");
+var moveAction=ActionCatalog.Find("NtosTetris","move")!;
+Check(ActionCatalog.ValidParameters(moveAction,JsonSerializer.SerializeToElement(new{key="left"}))&&
+    !ActionCatalog.ValidParameters(moveAction,JsonSerializer.SerializeToElement(new{key="submitScore"})),"Tetris keyboard allowlist");
 var generatedDoc=DatasetOpenApi.Create(moduleCatalog);
 var schemas=generatedDoc["components"]!["schemas"]!.AsObject();
 Check(schemas.ContainsKey("GpsReading")&&schemas.ContainsKey("GpsReadingRecord")&&

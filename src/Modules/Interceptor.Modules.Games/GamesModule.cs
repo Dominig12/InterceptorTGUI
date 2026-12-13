@@ -44,10 +44,10 @@ public sealed class GamesModule : IInterceptorModule
             if(game=="signal")
             {
                 var values=Get(task,"sequence");
-                int[]? sequence=null;
+                double[]? sequence=null;
                 if(values.ValueKind==JsonValueKind.Array&&values.GetArrayLength()<=64)
                 {
-                    var parsed=values.EnumerateArray().Select(Integer).ToArray();
+                    var parsed=values.EnumerateArray().Select(Number).ToArray();
                     if(parsed.All(x=>x.HasValue))sequence=parsed.Select(x=>x!.Value).ToArray();
                 }
                 visible=new(null,sequence,Limited(Get(task,"hint"),512),null);

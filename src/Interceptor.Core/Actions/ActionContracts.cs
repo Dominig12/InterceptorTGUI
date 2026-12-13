@@ -4,7 +4,7 @@ namespace Interceptor.Core.Actions;
 
 /// <summary>One explicitly supported UI operation. Never a URL, script or arbitrary game message.</summary>
 public sealed record ActionDefinition(string InterfaceName,string Name,string? Parameter=null,
-    int? Minimum=null,int? Maximum=null,int[]? Choices=null);
+    int? Minimum=null,int? Maximum=null,int[]? Choices=null,string[]? TextChoices=null);
 public sealed record ActionTarget(StreamIdentity Identity,long Generation,string InterfaceName,string WindowKey,
     IReadOnlyList<string> Actions);
 public sealed record ActionRequest(Guid Id,StreamIdentity Identity,long Generation,string Action,JsonElement Parameters);
@@ -26,8 +26,14 @@ public static class ActionCatalog
         new("Telesci","send"),new("Telesci","receive"),new("Telesci","recalibrate"),
         new("Telesci","eject"),new("Telesci","eject_gps"),
         new("ProblemComputer","back_to_menu"),new("ProblemComputer","play_again"),
+        new("ProblemComputer","select_game","game,difficulty"),
+        new("ProblemComputer","submit_answer","answer"),
+        new("ProblemComputer","click_wire","side,color"),
+        new("ProblemComputer","submit_connections"),new("ProblemComputer","reset_connections"),
         new("ArcadeTetris","start"),new("ArcadeTetris","pause"),
-        new("NtosTetris","start"),new("NtosTetris","pause")
+        new("ArcadeTetris","move","key",TextChoices:["left","right","down","rotate","drop"]),
+        new("NtosTetris","start"),new("NtosTetris","pause"),
+        new("NtosTetris","move","key",TextChoices:["left","right","down","rotate","drop"])
     ];
     public static ActionDefinition? Find(string name,string action)=>
         List().FirstOrDefault(d=>d.InterfaceName==name&&d.Name==action);
@@ -35,7 +41,19 @@ public static class ActionCatalog
     {
         if(parameters.ValueKind!=JsonValueKind.Object)return false;
         var properties=parameters.EnumerateObject().ToArray();
+        if(definition.InterfaceName=="ProblemComputer")
+        {
+            string? Get(string name)=>parameters.TryGetProperty(name,out var v)&&v.ValueKind==JsonValueKind.String?v.GetString():null;
+            if(definition.Name=="select_game")return properties.Length==2&&
+                Get("game") is ("math" or "wires" or "signal")&&Get("difficulty") is ("Easy" or "Medium" or "Hard");
+            if(definition.Name=="click_wire")return properties.Length==2&&Get("side") is ("left" or "right")&&
+                Get("color") is ("red" or "blue" or "green" or "yellow" or "purple" or "orange" or "cyan");
+            if(definition.Name=="submit_answer")return properties.Length==1&&Get("answer") is {Length:>0 and <=32} answer&&
+                System.Text.RegularExpressions.Regex.IsMatch(answer,@"^-?\d+(?:\.\d+)?$",System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        }
         if(definition.Parameter is null)return properties.Length==0;
+        if(definition.TextChoices is not null)return properties.Length==1&&properties[0].Name==definition.Parameter&&
+            properties[0].Value.ValueKind==JsonValueKind.String&&definition.TextChoices.Contains(properties[0].Value.GetString(),StringComparer.Ordinal);
         if(properties.Length!=1||properties[0].Name!=definition.Parameter||
             properties[0].Value.ValueKind!=JsonValueKind.Number||
             !properties[0].Value.TryGetInt32(out int value))return false;
@@ -55,10 +73,23 @@ public static class ActionCatalog
         if(snapshot.InterfaceName=="ProblemComputer")
         {
             var screen=Datasets.DatasetJson.Text(snapshot.Data,"screen");
-            return definition.Name=="back_to_menu"?screen is "game" or "result":screen=="result";
+            var game=Datasets.DatasetJson.Text(snapshot.Data,"currentGame");
+            return definition.Name switch
+            {
+                "back_to_menu"=>screen is "game" or "result",
+                "play_again"=>screen=="result",
+                "select_game"=>screen=="menu",
+                "submit_answer"=>screen=="game"&&game is ("math" or "signal"),
+                "click_wire" or "submit_connections" or "reset_connections"=>screen=="game"&&game=="wires",
+                _=>false
+            };
         }
         if(snapshot.InterfaceName is "ArcadeTetris" or "NtosTetris")
-            return definition.Name=="start" || Datasets.DatasetJson.Flag(Datasets.DatasetJson.Get(snapshot.Data,"display"),"gameOver")==false;
+        {
+            var display=Datasets.DatasetJson.Get(snapshot.Data,"display");
+            return definition.Name=="start" || (Datasets.DatasetJson.Flag(display,"gameOver")==false&&
+                (definition.Name=="pause"||Datasets.DatasetJson.Flag(display,"paused")==false));
+        }
         if(snapshot.InterfaceName!="Telesci")return true;
         var data=snapshot.Data;
         if(Datasets.DatasetJson.Flag(data,"telepad")!=true)return false;

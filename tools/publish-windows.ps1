@@ -18,6 +18,7 @@ Copy-Item (Join-Path $PSScriptRoot 'update.ps1') (Join-Path $out 'update.ps1')
 Copy-Item (Join-Path $root 'docs/SDK.md') $out
 Copy-Item (Join-Path $root 'docs/UPDATES.md') $out
 Copy-Item (Join-Path $root 'docs/ACTIONS.md') $out
+Copy-Item (Join-Path $root 'docs/GAMES.md') $out
 if ($SdkPackages) {
     $sdk = Join-Path $out 'sdk'
     New-Item -ItemType Directory -Path $sdk | Out-Null

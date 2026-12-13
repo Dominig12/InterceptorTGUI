@@ -5,11 +5,12 @@ const vm = require('node:vm');
 const script = fs.readFileSync('Host/CacheExporter.js','utf8');
 const settings = {endpoint:'http://127.0.0.1:5000/api/v1/capture',key:'test',session:'test-session',
   fields:{Gps:['tag','currentCoords','signals']}};
-function setup(configuration=settings) {
+function setup(configuration=settings, document=undefined) {
   const calls = [], timers = [], handlers = {};
-  const window = {Byond:{parseJson:JSON.parse},addEventListener:(name,fn)=>handlers[name]=fn};
+  const window = {Byond:{parseJson:JSON.parse},addEventListener:(name,fn)=>handlers[name]=fn,
+    getComputedStyle:()=>({visibility:'visible',display:'block'})};
   let responder = () => Promise.resolve({ok:true,status:200});
-  const context = vm.createContext({window,fetch:(url,opts)=>{
+  const context = vm.createContext({window,document,fetch:(url,opts)=>{
     calls.push({url,headers:opts.headers,body:JSON.parse(opts.body)});
     return responder();
   },setInterval:fn=>timers.push(fn),setTimeout,clearTimeout});
@@ -93,4 +94,29 @@ test('problem computer exports only visible task fields',async()=>{
   assert.equal(s.calls[0].body.payload.data.lastMessage,null);
   s.observe(update({screen:'menu'},'ProblemComputer')); await flush();
   assert.equal(s.calls[1].body.payload.data.gameData,null);
+});
+
+test('Tetris sampler reads visible solid cells and preview, not backend display',async()=>{
+  const canvas=(width,height,colors)=>{
+    const data=new Uint8ClampedArray(width*height*4);
+    for(const [x,y,r,g,b] of colors){data.set([r,g,b,255],4*(y*width+x));}
+    return {width,height,getClientRects:()=>[{}],getContext:()=>({getImageData:()=>({data})})};
+  };
+  const board=canvas(220,440,[[11,11,0,240,240],[33,11,240,240,0],[55,11,50,60,70]]);
+  const preview=canvas(80,50,[[20,20,160,0,240]]);
+  const stats=[['Счёт','20'],['Уровень','1'],['Линии','0']].map(([label,value])=>({
+    children:[{textContent:label},{textContent:value}],getClientRects:()=>[{}]}));
+  const document={visibilityState:'visible',querySelectorAll:s=>({
+    '.ArcadeTetris__canvas':[board],'.ArcadeTetris__preview':[preview],'.ArcadeTetris__stat':stats,'.ArcadeTetris__overlay':[]
+  })[s]||[]};
+  const s=setup({...settings,fields:{ArcadeTetris:['personal_best','display']}},document);
+  s.observe(update({personal_best:900,display:{score:99999}},'ArcadeTetris'));await flush();
+  assert.equal(s.calls[0].body.payload.data.display,undefined);
+  s.timers[1]();await flush();
+  const d=s.calls[1].body.payload.data.display;
+  assert.equal(d.board.length,20);assert.equal(d.board[0],'IO........');
+  assert.equal(d.nextPiece,'T');assert.equal(d.score,20);
+  s.timers[1]();await flush();assert.equal(s.calls.length,2);
+  document.visibilityState='hidden';s.timers[1]();await flush();
+  assert.equal(s.calls[2].body.payload.data.display,null);
 });

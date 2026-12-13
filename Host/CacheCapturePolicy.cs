@@ -62,6 +62,21 @@ public sealed class CacheCapturePolicy
         return result;
     }
 
+    private static JsonNode? VisibleTetris(JsonNode? node)
+    {
+        if(node is not JsonObject display)return null;
+        var safe=new JsonObject();
+        if(display["board"] is JsonArray board && board.Count==20 && board.All(r=>
+            r is JsonValue v && v.TryGetValue<string>(out var row)&&row.Length==10&&row.All(c=>".IOTSZJL".Contains(c))))
+            safe["board"]=board.DeepClone();
+        if(JsonValues.String(display["nextPiece"]) is {Length:1} piece && "IOTSZJL".Contains(piece))safe["nextPiece"]=piece;
+        foreach(var field in new[]{"score","level","lines"})
+            if(display[field] is JsonValue value&&value.TryGetValue<int>(out var n)&&n>=0)safe[field]=n;
+        foreach(var field in new[]{"paused","gameOver"})
+            if(display[field] is JsonValue flag&&flag.TryGetValue<bool>(out var b))safe[field]=b;
+        return safe;
+    }
+
     public bool AllowsOrigin(string origin)
     {
         if (origin == "null") return AllowFileOrigin;
@@ -114,7 +129,11 @@ public sealed class CacheCapturePolicy
                 if (obj.TryGetPropertyValue(field, out var node))
                     filtered[field] = name=="ProblemComputer" && field=="gameData"
                         ? VisibleProblem(obj,node)
-                        : TguiProtocol.Sanitize(node);
+                        : name=="ProblemComputer" && (field is "lastResult" or "lastPoints" or "lastMessage") && JsonValues.String(obj["screen"])!="result"
+                            ? null
+                            : (name is "ArcadeTetris" or "NtosTetris") && field=="display"
+                                ? VisibleTetris(node)
+                                : TguiProtocol.Sanitize(node);
             safe[section] = filtered;
         }
         return input with { Payload = JsonValues.Freeze(safe) };
