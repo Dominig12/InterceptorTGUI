@@ -88,7 +88,7 @@ public sealed class ActionBroker(StateStore store,bool enabled,string captureSou
             ActionReceipt Reject(string reason)=>new(request.Id,"rejected",reason,now,now);
             if(!enabled||request.Id==Guid.Empty||request.Generation<1||!Owned(request.Identity)||
                 string.IsNullOrWhiteSpace(request.Action)||request.Action.Length>64||
-                request.Parameters.ValueKind!=JsonValueKind.Object||request.Parameters.GetRawText().Length>256)
+                request.Parameters.ValueKind!=JsonValueKind.Object||request.Parameters.GetRawText().Length>512)
                 return Reject("Invalid or disabled action request.");
             if(entries.TryGetValue(request.Id,out var prior))
             {

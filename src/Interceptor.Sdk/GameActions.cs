@@ -28,6 +28,8 @@ public static class GameActions
     }
     public static Task<ActionReceipt> MoveTetrisAsync(this InterceptorClient client,ActionTarget target,string key,CancellationToken ct=default)
         =>Send(client,target,"move",new{key},true,ct);
+    public static Task<ActionReceipt> MoveTetrisSequenceAsync(this InterceptorClient client,ActionTarget target,string fixedBoard,int[] active,string kind,string keys,int[] landing,CancellationToken ct=default)
+        =>Send(client,target,"move_sequence",new{@fixed=fixedBoard,active,kind,keys,landing},true,ct);
     public static Task<ActionReceipt> SelectProblemGameAsync(this InterceptorClient client,ActionTarget target,string game,string difficulty,CancellationToken ct=default)
         =>Send(client,target,"select_game",new{game,difficulty},false,ct);
     public static Task<ActionReceipt> SubmitProblemAnswerAsync(this InterceptorClient client,ActionTarget target,string answer,CancellationToken ct=default)

@@ -31,8 +31,10 @@ public static class ActionCatalog
         new("ProblemComputer","click_wire","side,color"),
         new("ProblemComputer","submit_connections"),new("ProblemComputer","reset_connections"),
         new("ArcadeTetris","start"),new("ArcadeTetris","pause"),
+        new("ArcadeTetris","move_sequence","fixed,active,kind,keys,landing"),
         new("ArcadeTetris","move","key",TextChoices:["left","right","down","rotate","drop"]),
         new("NtosTetris","start"),new("NtosTetris","pause"),
+        new("NtosTetris","move_sequence","fixed,active,kind,keys,landing"),
         new("NtosTetris","move","key",TextChoices:["left","right","down","rotate","drop"])
     ];
     public static ActionDefinition? Find(string name,string action)=>
@@ -50,6 +52,15 @@ public static class ActionCatalog
                 Get("color") is ("red" or "blue" or "green" or "yellow" or "purple" or "orange" or "cyan");
             if(definition.Name=="submit_answer")return properties.Length==1&&Get("answer") is {Length:>0 and <=32} answer&&
                 System.Text.RegularExpressions.Regex.IsMatch(answer,@"^-?\d+(?:\.\d+)?$",System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        }
+        if(definition.Name=="move_sequence"&&definition.InterfaceName is ("ArcadeTetris" or "NtosTetris"))
+        {
+            string? Text(string name)=>parameters.TryGetProperty(name,out var v)&&v.ValueKind==JsonValueKind.String?v.GetString():null;
+            bool Cells(string name)=>parameters.TryGetProperty(name,out var a)&&a.ValueKind==JsonValueKind.Array&&a.GetArrayLength()==4&&
+                a.EnumerateArray().All(v=>v.TryGetInt32(out int n)&&n>=0&&n<200)&&a.EnumerateArray().Select(v=>v.GetInt32()).Distinct().Count()==4;
+            return properties.Length==5&&Text("fixed") is {Length:200} board&&board.All(c=>".IOTSZJL".Contains(c))&&
+                Text("kind") is {Length:1} kind&&"IOTSZJL".Contains(kind[0])&&Cells("active")&&Cells("landing")&&
+                Text("keys") is {Length:>0 and <=24} keys&&keys[^1]=='D'&&keys[..^1].All(c=>"LRU".Contains(c));
         }
         if(definition.Parameter is null)return properties.Length==0;
         if(definition.TextChoices is not null)return properties.Length==1&&properties[0].Name==definition.Parameter&&

@@ -170,6 +170,89 @@
     if(!matches(command,context))return Promise.resolve('rejected');
     document.dispatchEvent(event);return Promise.resolve('dispatched');
   }
+  // A bounded sequence of ordinary keyboard events, guarded against stale visible state.
+  // Never changes the game engine or invokes a score/result action.
+  function readBoard(){
+    var canvases=document.querySelectorAll('.ArcadeTetris__canvas');
+    if(canvases.length!==1||!visible(canvases[0]))return null;
+    var c=canvases[0],cell=c.width/10;
+    if((cell!==20&&cell!==22)||c.height!==20*cell)return null;
+    var palette={'0,240,240':'I','240,240,0':'O','160,0,240':'T','0,240,0':'S','240,0,0':'Z','0,0,240':'J','240,160,0':'L'};
+    var pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data,result='';
+    for(var r=0;r<20;r++)for(var col=0;col<10;col++){
+      var i=4*((r*cell+Math.floor(cell/2))*c.width+col*cell+Math.floor(cell/2));
+      result+=palette[pixels[i]+','+pixels[i+1]+','+pixels[i+2]]||'.';
+    }
+    return result;
+  }
+  function sameCells(a,b){return a.slice().sort(function(x,y){return x-y;}).join(',')===b.slice().sort(function(x,y){return x-y;}).join(',');}
+  function coordinates(a){return a.map(function(i){return [Math.floor(i/10),i%10];});}
+  function indexes(a){return a.map(function(c){return c[0]*10+c[1];});}
+  function shifted(a,dr,dc){return a.map(function(c){return [c[0]+dr,c[1]+dc];});}
+  function fits(a,fixed){return a.length===4&&indexes(a).filter(function(x,i,all){return all.indexOf(x)===i;}).length===4&&a.every(function(c){return c[0]>=0&&c[0]<20&&c[1]>=0&&c[1]<10&&fixed[c[0]*10+c[1]]==='.';});}
+  function activeCells(fixed,kind){
+    var actual=readBoard(),a=[];
+    if(!actual)return null;
+    for(var i=0;i<200;i++){
+      if(fixed[i]!=='.'){if(actual[i]!==fixed[i])return null;}
+      else if(actual[i]!=='.'){if(actual[i]!==kind)return null;a.push(i);}
+    }
+    return a.length===4?a:null;
+  }
+  function simulate(a,key,fixed){
+    if(key==='L'||key==='R'){
+      var moved=shifted(a,0,key==='L'?-1:1);
+      return fits(moved,fixed)?moved:null;
+    }
+    if(key==='U'){
+      var r=0,c=0;
+      a.forEach(function(x){r+=x[0]/4;c+=x[1]/4;});
+      var rotated=a.map(function(x){return [Math.round(r+x[1]-c),Math.round(c-x[0]+r)];});
+      var kicks=[0,-1,1,-2,2];
+      for(var i=0;i<kicks.length;i++){var kicked=shifted(rotated,0,kicks[i]);if(fits(kicked,fixed))return kicked;}
+      return null;
+    }
+    if(key==='D'){
+      while(fits(shifted(a,1,0),fixed))a=shifted(a,1,0);
+      return a;
+    }
+    return null;
+  }
+  function tetrisSequence(command,context){
+    var p=command.parameters;
+    function validCells(a){return Array.isArray(a)&&a.length===4&&a.every(function(n,i){return Number.isInteger(n)&&n>=0&&n<200&&a.indexOf(n)===i;});}
+    if(!fields(p,['fixed','active','kind','keys','landing'])||typeof p.fixed!=='string'||!/^([.IOTSZJL]){200}$/.test(p.fixed)||
+       typeof p.kind!=='string'||!(/^[IOTSZJL]$/).test(p.kind)||typeof p.keys!=='string'||!(/^[LRU]{0,23}D$/).test(p.keys)||
+       !validCells(p.active)||!validCells(p.landing)||!matches(command,context)||editing()||
+       !context.data.display||context.data.display.paused!==false||context.data.display.gameOver!==false||
+       !button(section('Управление'),'Пауза',null))return Promise.resolve('rejected');
+    var actual=activeCells(p.fixed,p.kind);
+    if(!actual)return Promise.resolve('rejected');
+    var a=coordinates(actual),expected=coordinates(p.active);
+    var dr=Math.min.apply(null,a.map(function(x){return x[0];}))-Math.min.apply(null,expected.map(function(x){return x[0];}));
+    if(dr<0||!sameCells(actual,indexes(shifted(expected,dr,0))))return Promise.resolve('rejected');
+    var positions=[],pos=a;
+    for(var i=0;i<p.keys.length;i++){
+      pos=simulate(pos,p.keys[i],p.fixed);
+      if(!pos)return Promise.resolve('rejected');
+      positions.push(indexes(pos));
+    }
+    if(!sameCells(positions[positions.length-1],p.landing))return Promise.resolve('rejected');
+    var keys={L:['ArrowLeft',37],R:['ArrowRight',39],U:['ArrowUp',38],D:[' ',32]};
+    var sent=0;
+    for(var j=0;j<p.keys.length;j++){
+      if(!matches(command,context))return Promise.resolve(sent?'unknown':'rejected');
+      var observed=activeCells(p.fixed,p.kind);
+      if(!observed||!sameCells(observed,j===0?actual:positions[j-1]))return Promise.resolve(sent?'unknown':'rejected');
+      var k=keys[p.keys[j]],event=new KeyboardEvent('keydown',{key:k[0],keyCode:k[1],which:k[1],bubbles:true,cancelable:true});
+      if(context.name==='NtosTetris'&&event.keyCode!==k[1]){
+        try{Object.defineProperty(event,'keyCode',{get:(function(value){return function(){return value;};})(k[1])});}catch(_){return Promise.resolve(sent?'unknown':'rejected');}
+        if(event.keyCode!==k[1])return Promise.resolve(sent?'unknown':'rejected');
+      }
+      document.dispatchEvent(event);sent++;
+    }
+    return Promise.resolve('dispatched');
+  }
   function execute(command,context){
     if(!matches(command,context))return Promise.resolve('rejected');
     var data=context.data,params=command.parameters,action=command.action,el=null;
@@ -199,6 +282,7 @@
       el=button(document,label,null);
     }else if(context.name==='ArcadeTetris'||context.name==='NtosTetris'){
       if(action==='move')return tetrisKey(command,context);
+      if(action==='move_sequence')return tetrisSequence(command,context);
       if(!empty(params))return Promise.resolve('rejected');
       var controls=section('Управление');
       if(action==='start')el=button(controls,'Старт',null)||button(controls,'Новая игра',null);
@@ -231,7 +315,7 @@
   setInterval(function(){
     var context=ready();
     if(polling||!context)return;
-    var interval=(context.name==='ArcadeTetris'||context.name==='NtosTetris')?100:1000;
+    var interval=(context.name==='ArcadeTetris'||context.name==='NtosTetris')?50:context.name==='ProblemComputer'?100:1000;
     var now=Date.now();
     if(now-lastPoll<interval)return;
     lastPoll=now;
@@ -248,5 +332,5 @@
         });
     }).catch(function(){ /* Never retry a game action after an ambiguous response. */ })
       .then(function(){polling=false;});
-  },100);
+  },50);
 })
