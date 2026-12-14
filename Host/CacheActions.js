@@ -298,6 +298,12 @@
         // Categories, favourites and recent entries render equivalent buttons.
         // Accept duplicates only for a unique reagent title in the backend.
         if(data.chemicals.filter(function(c){return c.title===chem[0].title;}).length!==1)return Promise.resolve('rejected');
+        // Never confuse a recipe-card button with a chemical button. The
+        // selected TGUI tab is explicitly identified by its published class.
+        var tabs=Array.prototype.filter.call(document.querySelectorAll('.Tabs__Tab.Tab--selected'),function(tab){
+          return visible(tab)&&/^Реагенты\s*\(\d+\)$/.test(tab.textContent.trim());
+        });
+        if(tabs.length!==1){rejectionDetail='control_unavailable';return Promise.resolve('rejected');}
         el=button(document,chem[0].title,null,true);
       }else if(action==='store'||action==='unstore'){
         if(!fields(params,['id']))return Promise.resolve('rejected');

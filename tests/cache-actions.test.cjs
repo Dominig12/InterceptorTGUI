@@ -130,19 +130,21 @@ test('chemistry accepts equivalent recent and category buttons for a unique reag
   const s=fixture('dispense',{reagent:'oxygen'},{interfaceName:'ChemDispenser',data:{isBeakerLoaded:1,recordingRecipe:null,chemicals:[{id:'oxygen',title:'Oxygen'}]}});
   s.control.textContent='Oxygen';
   const recent={...s.control,click:()=>s.events.push('recent')};
-  s.document.querySelectorAll=()=>[s.control,recent];
+  const tab={...s.control,textContent:'Реагенты (1)'};
+  s.document.querySelectorAll=selector=>selector==='.Tabs__Tab.Tab--selected'?[tab]:[s.control,recent];
   s.tick();s.reply();await flush();
   assert.equal(s.events.length,1);assert.equal(s.calls[1].body.state,'dispatched');
 });
 test('chemistry rejects ambiguous reagent names, missing controls and stale snapshots',async()=>{
-  for(const kind of ['ambiguous','missing','stale']){
+  for(const kind of ['ambiguous','missing','stale','recipe-tab']){
     const chemicals=[{id:'oxygen',title:'Oxygen'}];
     if(kind==='ambiguous')chemicals.push({id:'another',title:'Oxygen'});
     const s=fixture('dispense',{reagent:'oxygen'},{interfaceName:'ChemDispenser',data:{isBeakerLoaded:1,recordingRecipe:null,chemicals}});
     s.control.textContent='Oxygen';
-    s.document.querySelectorAll=()=>kind==='missing'?[]:[s.control];
+    const tab={...s.control,textContent:kind==='recipe-tab'?'Рецепты (1)':'Реагенты (1)'};
+    s.document.querySelectorAll=selector=>selector==='.Tabs__Tab.Tab--selected'?[tab]:kind==='missing'?[]:[s.control];
     s.tick();if(kind==='stale')s.stale();s.reply();await flush();
     assert.equal(s.events.length,0);assert.equal(s.calls[1].body.state,'rejected');
-    assert.equal(s.calls[1].body.detail,kind==='stale'?'capture_changed':kind==='missing'?'control_unavailable':'local_validation');
+    assert.equal(s.calls[1].body.detail,kind==='stale'?'capture_changed':(kind==='missing'||kind==='recipe-tab')?'control_unavailable':'local_validation');
   }
 });
