@@ -33,3 +33,14 @@ test('SSE parser handles split chunks, CRLF and multiple frames',()=>{
   assert.deepEqual(received,[{kind:'reset',revision:0},{kind:'ready',revision:0}]);
   assert.throws(()=>new SseParser(()=>{},8).push('data: 123456789'),/large/);
 });
+
+const {moduleGroups}=require('../Host/Dashboard/settings.js');
+test('module toggles use only authorized interface aliases and retain partial state',()=>{
+  const modules=[{id:'games',description:'Games',datasets:[{interfaces:['ArcadeTetris','NtosTetris']},{interfaces:['ProblemComputer','ArcadeTetris']}]},{id:'navigation',description:'Navigation',datasets:[{interfaces:['Gps']}]}];
+  const groups=moduleGroups(modules,{authorizedInterfaces:['ArcadeTetris','ProblemComputer'],enabledInterfaces:['ProblemComputer']});
+  assert.deepEqual(groups[0].names,['ArcadeTetris','NtosTetris','ProblemComputer']);
+  assert.deepEqual(groups[0].allowed,['ArcadeTetris','ProblemComputer']);
+  assert.deepEqual(groups[0].selected,['ProblemComputer']);
+  assert.deepEqual(groups[1].allowed,[]);
+  assert.deepEqual(groups[1].selected,[]);
+});

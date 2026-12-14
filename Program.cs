@@ -11,6 +11,13 @@ using Interceptor.Core.Modules;
 using Interceptor.Modules.BlueMoon;
 using Interceptor.Host;
 
+// Local launcher discovers the exact built-in catalog without starting a service or reading keys.
+if (args.Length == 1 && args[0] == "--list-modules-json")
+{
+    Console.WriteLine(JsonSerializer.Serialize(BlueMoonModules.Create().Modules, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+    return;
+}
+
 // CLI validation uses the exact same registry and validation as managed startup.
 if (args.Length > 0 && args[0] == "--validate-settings")
 {
@@ -238,7 +245,7 @@ if (managedStore is not null && activeSettings is not null)
         try
         {
             var pending = store.Read();
-            return Results.Ok(new { active, pending, restartRequired = !ManagedSettingsStore.Same(active, pending.Settings) });
+            return Results.Ok(new { active, pending, modules = modules.Modules, restartRequired = !ManagedSettingsStore.Same(active, pending.Settings) });
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
         { return Results.Problem("Managed settings cannot be read."); }

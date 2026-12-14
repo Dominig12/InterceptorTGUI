@@ -1,10 +1,20 @@
 (function(){
   'use strict';
+  function moduleGroups(modules,settings){
+    const authorized=new Set(settings.authorizedInterfaces),enabled=new Set(settings.enabledInterfaces);
+    return modules.map(m=>{
+      const names=[...new Set(m.datasets.flatMap(d=>d.interfaces))].sort();
+      const allowed=names.filter(n=>authorized.has(n));
+      const selected=allowed.filter(n=>enabled.has(n));
+      return {id:m.id,description:m.description,names,allowed,selected};
+    });
+  }
+  if(typeof module==='object'&&module.exports){module.exports={moduleGroups};return;}
   const $=id=>document.getElementById(id);
-  let key='',revision=null,active=null,controller=null,serial=0;
+  let key='',revision=null,active=null,controller=null,serial=0,modules=[];
   const message=text=>$('settings-message').textContent=text;
   function lock(){
-    ++serial;controller?.abort();controller=null;key='';revision=null;active=null;
+    ++serial;controller?.abort();controller=null;key='';revision=null;active=null;modules=[];
     $('admin-key').value='';$('settings-editor').hidden=true;$('settings-interfaces').replaceChildren();
     $('settings-active').textContent='';$('settings-save').disabled=true;
     message('Enter the admin key to load local configuration.');
@@ -27,10 +37,33 @@
     const s=document.settings;
     $('settings-port').value=s.port;$('settings-enabled').checked=s.cacheEnabled;
     const list=$('settings-interfaces');list.replaceChildren();
-    for(const name of s.authorizedInterfaces){
-      const label=window.document.createElement('label'),input=window.document.createElement('input');
-      label.className='check';input.type='checkbox';input.value=name;input.checked=s.enabledInterfaces.includes(name);
-      label.append(input,window.document.createTextNode(name));list.append(label);
+    const doc=window.document;
+    const runningNames=new Set(running.enabledInterfaces);
+    for(const group of moduleGroups(modules,s)){
+      const card=doc.createElement('section'),header=doc.createElement('div'),label=doc.createElement('label');
+      const toggle=doc.createElement('input'),state=doc.createElement('span'),description=doc.createElement('p'),body=doc.createElement('div');
+      card.className='module-setting';header.className='module-setting-head';label.className='check';state.className='muted';
+      toggle.type='checkbox';toggle.disabled=group.allowed.length===0;toggle.setAttribute('aria-label','Enable '+group.id+' module');
+      label.append(toggle,doc.createTextNode(group.id));header.append(label,state);
+      description.className='muted';description.textContent=group.description;body.className='module-interfaces';
+      const inputs=[];
+      for(const name of group.names){
+        const row=doc.createElement('label'),input=doc.createElement('input'),note=doc.createElement('small');
+        row.className='check';input.type='checkbox';input.value=name;input.dataset.interface='true';
+        input.disabled=!group.allowed.includes(name);input.checked=group.selected.includes(name);
+        note.className='muted';note.textContent=input.disabled?'Not authorized':runningNames.has(name)?'Running':'Not running';
+        row.append(input,doc.createTextNode(name),note);body.append(row);
+        if(!input.disabled)inputs.push(input);
+        input.addEventListener('change',refresh);
+      }
+      function refresh(){
+        const count=inputs.filter(x=>x.checked).length;
+        toggle.checked=inputs.length>0&&count===inputs.length;
+        toggle.indeterminate=count>0&&count<inputs.length;
+        state.textContent=count+' / '+inputs.length+' enabled · '+group.names.filter(n=>runningNames.has(n)).length+' running';
+      }
+      toggle.addEventListener('change',()=>{for(const input of inputs)input.checked=toggle.checked;refresh();});
+      refresh();card.append(header,description,body);list.append(card);
     }
     $('settings-active').textContent=JSON.stringify(running,null,2);
     $('settings-editor').hidden=false;$('settings-save').disabled=false;
@@ -42,6 +75,7 @@
     try{
       const result=await request('GET');if(!result)return;
       if(result.status!==200)throw Error('Unable to load settings.');
+      modules=result.data.modules||[];
       show(result.data.pending,result.data.active);
       message(result.data.restartRequired?'Saved settings differ from the running service. Restart required.':'Settings loaded. No restart pending.');
     }catch(e){if(e.name!=='AbortError')message(e.message);}
@@ -53,12 +87,12 @@
     $('settings-save').disabled=true;
     try{
       const result=await request('PUT',{revision,port,cacheEnabled:$('settings-enabled').checked,
-        enabledInterfaces:[...$('settings-interfaces').querySelectorAll('input:checked')].map(e=>e.value)});
+        enabledInterfaces:[...$('settings-interfaces').querySelectorAll('input[data-interface]:checked:not(:disabled)')].map(e=>e.value)});
       if(!result)return;
       if(result.status===409){show(result.data.document,active);message('Settings changed elsewhere. Review the current values before saving again.');return;}
       if(result.status!==200){message(result.data.detail||'Invalid settings.');$('settings-save').disabled=false;return;}
       show(result.data.document,active);
-      message('Configuration saved. Restart the service manually to apply changes.');
+      message('Configuration saved. Use Restart service in the tray to apply changes, then reopen affected game windows.');
     }catch(e){if(e.name!=='AbortError'){message(e.message);if(revision)$('settings-save').disabled=false;}}
   }
   $('settings-load').addEventListener('click',load);$('settings-save').addEventListener('click',save);
