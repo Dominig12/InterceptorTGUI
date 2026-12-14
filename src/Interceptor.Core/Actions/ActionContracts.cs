@@ -57,7 +57,7 @@ public static class ActionCatalog
         {
             string? Text(string name)=>parameters.TryGetProperty(name,out var v)&&v.ValueKind==JsonValueKind.String?v.GetString():null;
             bool Cells(string name)=>parameters.TryGetProperty(name,out var a)&&a.ValueKind==JsonValueKind.Array&&a.GetArrayLength()==4&&
-                a.EnumerateArray().All(v=>v.TryGetInt32(out int n)&&n>=0&&n<200)&&a.EnumerateArray().Select(v=>v.GetInt32()).Distinct().Count()==4;
+                a.EnumerateArray().All(v=>v.ValueKind==JsonValueKind.Number&&v.TryGetInt32(out int n)&&n>=0&&n<200)&&a.EnumerateArray().Select(v=>v.GetInt32()).Distinct().Count()==4;
             return properties.Length==5&&Text("fixed") is {Length:200} board&&board.All(c=>".IOTSZJL".Contains(c))&&
                 Text("kind") is {Length:1} kind&&"IOTSZJL".Contains(kind[0])&&Cells("active")&&Cells("landing")&&
                 Text("keys") is {Length:>0 and <=24} keys&&keys[^1]=='D'&&keys[..^1].All(c=>"LRU".Contains(c));

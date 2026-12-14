@@ -279,6 +279,14 @@ var experimentorData=normalizers.Single(n=>n.Module=="research"&&n.Name=="experi
     JsonDocument.Parse("""{"linked_console":1,"loaded_item":"Demo","loaded_item_ref":"ref","boost_data":[{"name":"Demo","points":null,"status":"available"}]}""").RootElement);
 Check(!experimentorData.TryGetProperty("loadedItemRef",out _)&&
     experimentorData.GetProperty("boosts")[0].GetProperty("points").ValueKind==JsonValueKind.Null,"experimentor no action references");
+var sequenceDef=ActionCatalog.Find("ArcadeTetris","move_sequence")!;
+var emptyTetris=new string('.',200);
+Check(sequenceDef is not null,"tetris sequence registered");
+Check(ActionCatalog.ValidParameters(sequenceDef,JsonSerializer.SerializeToElement(new{@fixed=emptyTetris,active=new[]{13,14,15,16},kind="I",keys="LD",landing=new[]{192,193,194,195}})),"bounded native sequence accepted");
+Check(!ActionCatalog.ValidParameters(sequenceDef,JsonSerializer.SerializeToElement(new{@fixed=emptyTetris,active=new[]{"13","14","15","16"},kind="I",keys="LD",landing=new[]{192,193,194,195}})),"invalid cells rejected");
+Check(!ActionCatalog.ValidParameters(sequenceDef,JsonSerializer.SerializeToElement(new{@fixed=emptyTetris,active=new[]{13,13,15,16},kind="I",keys="LD",landing=new[]{192,193,194,195}})),"duplicate cells rejected");
+Check(!ActionCatalog.ValidParameters(sequenceDef,JsonSerializer.SerializeToElement(new{@fixed=emptyTetris,active=new[]{13,14,15,16},kind="I",keys="DL",landing=new[]{192,193,194,195}})),"drop must be final");
+Check(!ActionCatalog.ValidParameters(sequenceDef,JsonSerializer.SerializeToElement(new{@fixed=emptyTetris,active=new[]{13,14,15,16},kind="I",keys="LD",landing=new[]{192,193,194,195},score=100})),"no score field");
 var actionState=new StateStore(new TguiProtocol(),["Telesci"]);
 var actionIdentity=new StreamIdentity("capture-test","instance-session","telepad");
 var actionPayload=JsonSerializer.SerializeToElement(new{
