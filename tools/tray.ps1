@@ -153,20 +153,24 @@ try {
                     $group.Controls.Add($check); $members.Add($check); $rows.Add($check)
                 }
                 $master.Tag = $members
-                $refresh = {
-                    param($parent)
-                    $checkedCount = @($parent.Tag | Where-Object { $_.Checked }).Count
-                    $parent.CheckState = if ($checkedCount -eq 0) {'Unchecked'} elseif ($checkedCount -eq $parent.Tag.Count) {'Checked'} else {'Indeterminate'}
-                }
                 foreach ($member in $members) {
-                    $member.Add_CheckedChanged({ & $refresh $master }.GetNewClosure())
+                    # The sender belongs to the actual clicked group, not a loop-captured variable.
+                    $member.Tag = @{ Name = [string]$member.Text; Master = $master }
+                    $member.Add_CheckedChanged({
+                        param($sender,$eventArgs)
+                        $parent = $sender.Tag.Master
+                        $count = @($parent.Tag | Where-Object { $_.Checked }).Count
+                        $parent.CheckState = if ($count -eq 0) {'Unchecked'} elseif ($count -eq $parent.Tag.Count) {'Checked'} else {'Indeterminate'}
+                    })
                 }
                 $master.Add_Click({
-                    $enable = $master.CheckState -ne [Windows.Forms.CheckState]::Checked
-                    foreach ($member in $master.Tag) { $member.Checked = $enable }
-                    & $refresh $master
-                }.GetNewClosure())
-                & $refresh $master
+                    param($sender,$eventArgs)
+                    $enable = $sender.CheckState -ne [Windows.Forms.CheckState]::Checked
+                    foreach ($child in $sender.Tag) { $child.Checked = $enable }
+                    $sender.CheckState = if ($enable) {'Checked'} else {'Unchecked'}
+                })
+                $count = @($members | Where-Object { $_.Checked }).Count
+                $master.CheckState = if ($count -eq 0) {'Unchecked'} elseif ($count -eq $members.Count) {'Checked'} else {'Indeterminate'}
                 $scroll.Controls.Add($group)
             }
             $buttons = [Windows.Forms.FlowLayoutPanel]::new()
@@ -180,7 +184,7 @@ try {
             $layout.Controls.Add($buttons,0,2); $form.Controls.Add($layout); $form.CancelButton = $cancel
             $result = $form.ShowDialog()
             if ($result -notin @([Windows.Forms.DialogResult]::OK,[Windows.Forms.DialogResult]::Yes)) { return }
-            $selected = @($rows | Where-Object { $_.Checked } | ForEach-Object { [string]$_.Tag })
+            $selected = @($rows | Where-Object { $_.Checked } | ForEach-Object { [string]$_.Tag.Name })
             $newlyAuthorized = @($selected | Where-Object { $config.authorizedInterfaces -cnotcontains $_ })
             if ($newlyAuthorized.Count -gt 0) {
                 $answer = [Windows.Forms.MessageBox]::Show("Authorize these new interfaces locally? Only enable if permitted by the server/operator.`n`n$($newlyAuthorized -join ', ')",'InterceptorTGUI',[Windows.Forms.MessageBoxButtons]::YesNo,[Windows.Forms.MessageBoxIcon]::Warning)

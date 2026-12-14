@@ -116,6 +116,20 @@ try
     Check(settingsStore.Read().Settings.AuthorizedInterfaces.SequenceEqual(["Gps"]),"authorization preserved");
     Check(settingsStore.Update(new(firstSettings.Revision,5002,true,["Gps"])).Outcome == "conflict","stale update rejected");
     Check(!ManagedSettingsStore.Same(firstSettings.Settings,settingsStore.Read().Settings),"restart required");
+    var pending = settingsStore.Read();
+    Check(settingsStore.Update(new(pending.Revision,5001,true,["PowerMonitor"],["Gps"])).Outcome == "invalid",
+        "confirmation must match the newly selected interfaces");
+    Check(settingsStore.Update(new(pending.Revision,5001,true,["UnknownInterface"],["UnknownInterface"])).Outcome == "invalid",
+        "unknown interface cannot be authorized");
+    Check(settingsStore.Update(new(pending.Revision,5001,true,["PowerMonitor"],["PowerMonitor","PowerMonitor"])).Outcome == "invalid",
+        "duplicate confirmation rejected");
+    Check(settingsStore.Update(new(pending.Revision,5001,true,["PowerMonitor"],["PowerMonitor"])).Outcome == "saved",
+        "explicit authorization of a known newly selected interface");
+    var authorized = settingsStore.Read();
+    Check(authorized.Settings.AuthorizedInterfaces.ToHashSet().SetEquals(["Gps","PowerMonitor"]) &&
+        authorized.Settings.EnabledInterfaces.SequenceEqual(["PowerMonitor"]),"new scope saved without revoking old authorization");
+    Check(settingsStore.Update(new(authorized.Revision,5001,true,[])).Outcome=="saved" &&
+        settingsStore.Read().Settings.AuthorizedInterfaces.Contains("PowerMonitor"),"disable retains authorization");
 }
 finally { Directory.Delete(settingsDirectory,true); }
 var normalizedStore = new StateStore(new TguiProtocol(), ["Gps","NtosAtmos","PowerMonitor"]);

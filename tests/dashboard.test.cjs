@@ -44,3 +44,9 @@ test('module toggles use only authorized interface aliases and retain partial st
   assert.deepEqual(groups[1].allowed,[]);
   assert.deepEqual(groups[1].selected,[]);
 });
+
+test('new interface selection requires only the exact additional authorization',()=>{
+  const {newlyAuthorized}=require('../Host/Dashboard/settings.js');
+  assert.deepEqual(newlyAuthorized(['Gps','ProblemComputer','ArcadeTetris','ProblemComputer'],['Gps']),['ArcadeTetris','ProblemComputer']);
+  assert.deepEqual(newlyAuthorized(['Gps'],['Gps','PowerMonitor']),[]);
+});

@@ -5,12 +5,14 @@ namespace Interceptor.Core;
 
 public sealed record ManagedSettings(int Port, bool CacheEnabled, string[] AuthorizedInterfaces,
     string[] EnabledInterfaces, bool ActionsEnabled = false);
-public sealed record SettingsUpdate(string Revision, int Port, bool CacheEnabled, string[] EnabledInterfaces);
+public sealed record SettingsUpdate(string Revision, int Port, bool CacheEnabled, string[] EnabledInterfaces,
+    string[]? NewlyAuthorizedInterfaces = null);
 public sealed record SettingsDocument(string Revision, ManagedSettings Settings);
 public sealed record SettingsWriteResult(string Outcome, SettingsDocument? Document = null, string? Detail = null);
 
-/// <summary>Single-host settings store. Authorization scope is provisioned locally;
-/// an API update may only select a subset of that scope. No credentials in this file.</summary>
+/// <summary>Single-host settings store. Ordinary updates select a subset of the local scope;
+/// an authenticated local administrator may explicitly authorize newly selected registered interfaces.
+/// No credentials in this file.</summary>
 public sealed class ManagedSettingsStore(string path, InterfaceRegistry registry)
 {
     private readonly object gate = new();
@@ -58,9 +60,19 @@ public sealed class ManagedSettingsStore(string path, InterfaceRegistry registry
             var current = ReadLocked();
             if (!string.Equals(update.Revision, current.Revision, StringComparison.Ordinal))
                 return new("conflict", current, "Settings changed; reload before saving.");
+            if (update.EnabledInterfaces is null || update.EnabledInterfaces.Length > 128 ||
+                update.EnabledInterfaces.Any(x => string.IsNullOrWhiteSpace(x) || registry.Find(x) is null))
+                return new("invalid", Detail: "Invalid enabled interface list.");
+            var additions = update.EnabledInterfaces.Except(current.Settings.AuthorizedInterfaces, StringComparer.Ordinal).ToArray();
+            var confirmation = update.NewlyAuthorizedInterfaces ?? [];
+            if (confirmation.Length > 128 || confirmation.Any(x => string.IsNullOrWhiteSpace(x) || registry.Find(x) is null) ||
+                confirmation.Distinct(StringComparer.Ordinal).Count() != confirmation.Length ||
+                !additions.ToHashSet(StringComparer.Ordinal).SetEquals(confirmation))
+                return new("invalid", Detail: "New interfaces require explicit authorization confirmation.");
             var next = current.Settings with
             {
                 Port = update.Port, CacheEnabled = update.CacheEnabled,
+                AuthorizedInterfaces = current.Settings.AuthorizedInterfaces.Concat(additions).ToArray(),
                 EnabledInterfaces = update.EnabledInterfaces
             };
             var error = Validate(next);
