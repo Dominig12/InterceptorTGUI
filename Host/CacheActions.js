@@ -233,7 +233,10 @@
   function tetrisSequence(command,context){
     var p=command.parameters;
     function validCells(a){return Array.isArray(a)&&a.length===4&&a.every(function(n,i){return Number.isInteger(n)&&n>=0&&n<200&&a.indexOf(n)===i;});}
-    if(!fields(p,['fixed','active','kind','keys','landing'])||typeof p.fixed!=='string'||!/^([.IOTSZJL]){200}$/.test(p.fixed)||
+    // Unlike fields(), this payload has two arrays. Validate its exact shape, then each type.
+    if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).length!==5||
+       !['fixed','active','kind','keys','landing'].every(function(n){return own(p,n);})||
+       typeof p.fixed!=='string'||!/^([.IOTSZJL]){200}$/.test(p.fixed)||
        typeof p.kind!=='string'||!(/^[IOTSZJL]$/).test(p.kind)||typeof p.keys!=='string'||!(/^[LRU]{0,23}D$/).test(p.keys)||
        !validCells(p.active)||!validCells(p.landing)||!matches(command,context)||editing()||
        !context.data.display||context.data.display.paused!==false||context.data.display.gameOver!==false||

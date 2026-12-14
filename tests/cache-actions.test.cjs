@@ -80,9 +80,9 @@ test('problem navigation only invokes visible button',async()=>{
   assert.deepEqual(s.events,['click']);assert.equal(s.calls[1].body.state,'dispatched');
 });
 
-function tetrisFixture(name='ArcadeTetris'){
+function tetrisFixture(name='ArcadeTetris',override={}){
   const fixed='.'.repeat(200),active=[13,14,15,16];
-  const s=fixture('move_sequence',{fixed,active,kind:'I',keys:'LD',landing:[192,193,194,195]},
+  const s=fixture('move_sequence',{fixed,active,kind:'I',keys:'LD',landing:[192,193,194,195],...override},
     {interfaceName:name,data:{display:{paused:false,gameOver:false,score:0,lines:0}}});
   s.title.textContent='Управление';s.control.textContent='Пауза';
   let cells=active.slice(),score=0;
@@ -114,5 +114,14 @@ test('guarded placement rejects a different turn or closed window',async()=>{
   for(const change of ['advanceScore','close']){
     const s=tetrisFixture();s.tick();s[change]();s.reply();await flush();
     assert.equal(s.events.length,0);assert.equal(s.calls[1].body.state,'rejected');
+  }
+});
+
+test('guarded placement rejects malformed coordinate arrays and extra parameters',async()=>{
+  for(const override of [{active:'13,14,15,16'},{landing:[192,193,194,194]},{landing:[192,193,194,200]},{extra:true}]){
+    const s=tetrisFixture('ArcadeTetris',override);
+    s.tick();s.reply();await flush();
+    assert.deepEqual(s.events,[]);
+    assert.equal(s.calls[1].body.state,'rejected');
   }
 });
