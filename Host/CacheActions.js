@@ -1,7 +1,7 @@
 (function createActionChannel(settings,stream,current) {
   'use strict';
   if (typeof document === 'undefined') return;
-  var polling=false;
+  var polling=false,lastPoll=0;
   var own=function(o,k){return Object.prototype.hasOwnProperty.call(o,k);};
   function visible(el) {
     return !!el && el.isConnected !== false && el.getClientRects().length > 0 &&
@@ -231,6 +231,10 @@
   setInterval(function(){
     var context=ready();
     if(polling||!context)return;
+    var interval=(context.name==='ArcadeTetris'||context.name==='NtosTetris')?100:1000;
+    var now=Date.now();
+    if(now-lastPoll<interval)return;
+    lastPoll=now;
     polling=true;
     post('poll',{sessionId:settings.session,streamId:stream,sequence:context.sequence,
       interfaceName:context.name,windowKey:context.key}).then(function(response){
@@ -244,5 +248,5 @@
         });
     }).catch(function(){ /* Never retry a game action after an ambiguous response. */ })
       .then(function(){polling=false;});
-  },1000);
+  },100);
 })

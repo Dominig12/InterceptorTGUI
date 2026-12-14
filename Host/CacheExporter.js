@@ -203,7 +203,7 @@
       data.display=display;
       queue('update',snapshot());
     }catch(_){if(data.display){data.display=null;queue('update',snapshot());}}
-  },250);
+  },100);
   if (typeof window.addEventListener === 'function')
     window.addEventListener('pagehide',function() { deactivate('close'); });
 })(/*__INTERCEPTOR_CONFIG__*/null);

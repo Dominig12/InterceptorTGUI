@@ -15,7 +15,7 @@ public sealed class ActionBroker(StateStore store,bool enabled,string captureSou
     private static readonly TimeSpan Lifetime=TimeSpan.FromSeconds(10);
     private static readonly TimeSpan ListenerLifetime=TimeSpan.FromSeconds(5);
     private static readonly TimeSpan Retention=TimeSpan.FromMinutes(5);
-    private const int Capacity=256, ListenerCapacity=128;
+    private const int Capacity=4096, ListenerCapacity=128;
 
     private sealed record Listener(long Generation,DateTimeOffset At);
     private sealed class Entry(ActionRequest request,DateTimeOffset now)
