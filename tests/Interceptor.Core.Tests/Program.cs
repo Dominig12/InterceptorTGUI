@@ -209,6 +209,15 @@ var moduleCatalog=BlueMoonModules.Create();
 Check(moduleCatalog.Modules.Count==7&&moduleCatalog.Registrations.Count==13,"module composition");
 Check(moduleCatalog.Registry.Definitions.Count==13&&moduleCatalog.Normalizers().Count()==13,"single declaration supplies registry and normalizers");
 Check(moduleCatalog.Registrations.All(r=>r.Definition.SchemaVersion==r.Normalizer.SchemaVersion),"module schema versions consistent");
+var chemNormalizer=moduleCatalog.Normalizers().Single(n=>n.Module=="chemistry"&&n.Name=="dispenser");
+var chemAction=ActionCatalog.Find("ChemDispenser","dispense")!;
+Check(ActionCatalog.ValidParameters(chemAction,JsonSerializer.SerializeToElement(new{reagent="water"}))&&
+    !ActionCatalog.ValidParameters(chemAction,JsonSerializer.SerializeToElement(new{reagent="/datum/reagent/water"})),
+    "chemical dispense uses ckey");
+var storeChem=ActionCatalog.Find("ChemDispenser","store")!;
+Check(ActionCatalog.ValidParameters(storeChem,JsonSerializer.SerializeToElement(new{id="/datum/reagent/water"}))&&
+    !ActionCatalog.ValidParameters(storeChem,JsonSerializer.SerializeToElement(new{id="water"})),
+    "chemical storage uses DM typepath");
 var tetrisNormalizer=moduleCatalog.Normalizers().Single(n=>n.Module=="games"&&n.Name=="tetris");
 var tetrisSample=JsonSerializer.SerializeToElement(new { personal_best=900,display=new {board=Enumerable.Repeat("..........",20).ToArray(),nextPiece="T",score=20,level=1,lines=0,paused=false,gameOver=false} });
 var tetrisValue=tetrisNormalizer.Normalize(tetrisSample);

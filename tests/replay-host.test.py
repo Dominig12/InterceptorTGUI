@@ -87,13 +87,13 @@ def run():
             if expected_version := os.environ.get("INTERCEPTOR_EXPECT_VERSION"):
                 assert health["version"] == expected_version, health
             modules = get("/api/v1/module-catalog")
-            assert {m["id"] for m in modules} == {"navigation", "personnel", "engineering", "atmospherics", "research", "games"}
+            assert {m["id"] for m in modules} == {"navigation", "personnel", "engineering", "atmospherics", "research", "games", "chemistry"}
             definitions = get("/api/v1/datasets")
             registered = {(d["module"], d["name"], d["schemaVersion"], d["model"])
                           for module in modules for d in module["datasets"]}
             assert registered == {(d["module"], d["name"], d["schemaVersion"], d["model"])
                                   for d in definitions}
-            assert len(registered) == 12
+            assert len(registered) == 13
             expect_status("/api/v1/module-catalog", 401)
             expect_status("/api/v1/openapi.json", 401)
             document = get("/api/v1/openapi.json")
