@@ -12,7 +12,7 @@ public sealed record ActionReceipt(Guid Id,string State,string? Detail,DateTimeO
 public sealed record ActionPoll(string SessionId,string StreamId,long Sequence,string InterfaceName,string WindowKey);
 public sealed record ActionDelivery(Guid Id,long Generation,long Sequence,string InterfaceName,string WindowKey,
     string Action,JsonElement Parameters,DateTimeOffset ExpiresAt);
-public sealed record ActionReport(string SessionId,string StreamId,Guid Id,string State);
+public sealed record ActionReport(string SessionId,string StreamId,Guid Id,string State,string? Detail=null);
 
 public static class ActionCatalog
 {
@@ -96,7 +96,7 @@ public static class ActionCatalog
         {
             var d=snapshot.Data;
             if(Datasets.DatasetJson.Flag(d,"isBeakerLoaded")!=true ||
-                Datasets.DatasetJson.Get(d,"recordingRecipe").ValueKind is not (JsonValueKind.Null or JsonValueKind.False))return false;
+                Datasets.DatasetJson.Get(d,"recordingRecipe").ValueKind is not (JsonValueKind.Null or JsonValueKind.False or JsonValueKind.Undefined) && Datasets.DatasetJson.Number(d,"recordingRecipe")!=0)return false;
             if(definition.Name=="amount")
             {
                 var target=parameters.GetProperty("target").GetInt32();

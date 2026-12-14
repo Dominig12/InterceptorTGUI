@@ -145,7 +145,9 @@ public sealed class ActionBroker(StateStore store,bool enabled,string captureSou
             if(entry.Receipt.State==report.State)return true;
             if(entry.Receipt.State!="delivered")return false;
             Finish(entry,report.State,report.State=="dispatched"?
-                "Local UI handler invoked; game-server acceptance is not confirmed.":null);
+                "Local UI handler invoked; game-server acceptance is not confirmed.":report.State=="rejected"?report.Detail switch{
+                    "capture_changed"=>"capture_changed", "control_unavailable"=>"control_unavailable",
+                    "local_validation"=>"local_validation", _=>"Local UI rejected before dispatch."}:null);
             return true;
         }
     }

@@ -1,7 +1,7 @@
 (function createActionChannel(settings,stream,current) {
   'use strict';
   if (typeof document === 'undefined') return;
-  var polling=false,lastPoll=0;
+  var polling=false,lastPoll=0,rejectionDetail=null;
   var own=function(o,k){return Object.prototype.hasOwnProperty.call(o,k);};
   function visible(el) {
     return !!el && el.isConnected !== false && el.getClientRects().length > 0 &&
@@ -47,14 +47,14 @@
     });
     return list.length===1?list[0].closest('.Section'):null;
   }
-  function button(container,label,icon) {
+  function button(container,label,icon,equivalent) {
     if(!container)return null;
     var list=Array.prototype.filter.call(container.querySelectorAll('[role="button"]'),function(el){
       return visible(el)&&el.getAttribute('aria-disabled')!=='true'&&
         !el.classList.contains('Button--disabled')&&(label===null||el.textContent.trim()===label)&&
         (!icon||el.querySelector('.fa-'+icon));
     });
-    return list.length===1?list[0]:null;
+    return list.length===1||equivalent===true&&list.length>0?list[0]:null;
   }
   function flag(v){return v===true||v===1;}
   function empty(p){return p&&typeof p==='object'&&!Array.isArray(p)&&Object.keys(p).length===0;}
@@ -275,14 +275,14 @@
     return Promise.resolve('dispatched');
   }
   function execute(command,context){
-    if(!matches(command,context))return Promise.resolve('rejected');
+    if(!matches(command,context)){rejectionDetail='capture_changed';return Promise.resolve('rejected');}
     var data=context.data,params=command.parameters,action=command.action,el=null;
     if(context.name==='Gps'){
       var icons={power:'power-off',updating:flag(data.updating)?'unlock':'lock',globalmode:'sync'};
       if(!empty(params)||!own(icons,action))return Promise.resolve('rejected');
       el=button(section('Control'),null,icons[action]);
     }else if(context.name==='ChemDispenser'){
-      if(!flag(data.isBeakerLoaded)||data.recordingRecipe!==null&&data.recordingRecipe!==false||editing())return Promise.resolve('rejected');
+      if(!flag(data.isBeakerLoaded)||data.recordingRecipe!=null&&data.recordingRecipe!==false&&data.recordingRecipe!==0||editing())return Promise.resolve('rejected');
       if(action==='amount'){
         var target=integer(params,'target',1,1000);
         if(target===null)return Promise.resolve('rejected');
@@ -295,7 +295,10 @@
         if(!fields(params,['reagent'])||!Array.isArray(data.chemicals))return Promise.resolve('rejected');
         var chem=data.chemicals.filter(function(c){return c.id===params.reagent;});
         if(chem.length!==1||typeof chem[0].title!=='string')return Promise.resolve('rejected');
-        el=button(document,chem[0].title,null);
+        // Categories, favourites and recent entries render equivalent buttons.
+        // Accept duplicates only for a unique reagent title in the backend.
+        if(data.chemicals.filter(function(c){return c.title===chem[0].title;}).length!==1)return Promise.resolve('rejected');
+        el=button(document,chem[0].title,null,true);
       }else if(action==='store'||action==='unstore'){
         if(!fields(params,['id']))return Promise.resolve('rejected');
         var contents=action==='store'?data.beakerContents:data.storedContents;
@@ -363,7 +366,8 @@
         el=button(section('Extra Functions'),labels[action],null);
       }
     }
-    if(!el||!matches(command,context))return Promise.resolve('rejected');
+    if(!el){rejectionDetail='control_unavailable';return Promise.resolve('rejected');}
+    if(!matches(command,context)){rejectionDetail='capture_changed';return Promise.resolve('rejected');}
     try{el.click();return Promise.resolve('dispatched');}catch(_){return Promise.resolve('unknown');}
   }
   setInterval(function(){
@@ -384,9 +388,10 @@
       return response.json();
     }).then(function(command){
       if(!command||typeof command.id!=='string')return;
+      rejectionDetail=null;
       return Promise.resolve().then(function(){return execute(command,context);})
         .catch(function(){return 'unknown';}).then(function(state){
-          return post('report',{sessionId:settings.session,streamId:stream,id:command.id,state:state});
+          return post('report',{sessionId:settings.session,streamId:stream,id:command.id,state:state,detail:state==='rejected'?(rejectionDetail||'local_validation'):null});
         });
     }).catch(function(){ /* Never retry a game action after an ambiguous response. */ })
       .then(function(){polling=false;});

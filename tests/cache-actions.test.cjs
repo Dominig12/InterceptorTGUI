@@ -125,3 +125,24 @@ test('guarded placement rejects malformed coordinate arrays and extra parameters
     assert.equal(s.calls[1].body.state,'rejected');
   }
 });
+
+test('chemistry accepts equivalent recent and category buttons for a unique reagent',async()=>{
+  const s=fixture('dispense',{reagent:'oxygen'},{interfaceName:'ChemDispenser',data:{isBeakerLoaded:1,recordingRecipe:null,chemicals:[{id:'oxygen',title:'Oxygen'}]}});
+  s.control.textContent='Oxygen';
+  const recent={...s.control,click:()=>s.events.push('recent')};
+  s.document.querySelectorAll=()=>[s.control,recent];
+  s.tick();s.reply();await flush();
+  assert.equal(s.events.length,1);assert.equal(s.calls[1].body.state,'dispatched');
+});
+test('chemistry rejects ambiguous reagent names, missing controls and stale snapshots',async()=>{
+  for(const kind of ['ambiguous','missing','stale']){
+    const chemicals=[{id:'oxygen',title:'Oxygen'}];
+    if(kind==='ambiguous')chemicals.push({id:'another',title:'Oxygen'});
+    const s=fixture('dispense',{reagent:'oxygen'},{interfaceName:'ChemDispenser',data:{isBeakerLoaded:1,recordingRecipe:null,chemicals}});
+    s.control.textContent='Oxygen';
+    s.document.querySelectorAll=()=>kind==='missing'?[]:[s.control];
+    s.tick();if(kind==='stale')s.stale();s.reply();await flush();
+    assert.equal(s.events.length,0);assert.equal(s.calls[1].body.state,'rejected');
+    assert.equal(s.calls[1].body.detail,kind==='stale'?'capture_changed':kind==='missing'?'control_unavailable':'local_validation');
+  }
+});
