@@ -120,7 +120,7 @@ try
 finally { Directory.Delete(settingsDirectory,true); }
 var normalizedStore = new StateStore(new TguiProtocol(), ["Gps","NtosAtmos","PowerMonitor"]);
 var datasets = new DatasetService(normalizedStore,BuiltInInterfaceCatalog.Create(),BlueMoonDatasets.Create());
-Check(datasets.List().Length == 12,"twelve normalized dataset definitions");
+Check(datasets.List().Length == 13,"thirteen normalized dataset definitions");
 var gpsPayload = """{"config":{"interface":"Gps","window":{"key":"g"}},"data":{"tag":"A","currentCoords":"1, 2, 3","power":1,"signals":[]}}""";
 normalizedStore.Apply(Ev(1,"reset",gpsPayload));
 var gps = datasets.Read("navigation","gps").Single();
@@ -192,8 +192,8 @@ try
 }
 finally{Directory.Delete(replayDirectory,true);}
 var moduleCatalog=BlueMoonModules.Create();
-Check(moduleCatalog.Modules.Count==6&&moduleCatalog.Registrations.Count==12,"module composition");
-Check(moduleCatalog.Registry.Definitions.Count==12&&moduleCatalog.Normalizers().Count()==12,"single declaration supplies registry and normalizers");
+Check(moduleCatalog.Modules.Count==7&&moduleCatalog.Registrations.Count==13,"module composition");
+Check(moduleCatalog.Registry.Definitions.Count==13&&moduleCatalog.Normalizers().Count()==13,"single declaration supplies registry and normalizers");
 Check(moduleCatalog.Registrations.All(r=>r.Definition.SchemaVersion==r.Normalizer.SchemaVersion),"module schema versions consistent");
 var tetrisNormalizer=moduleCatalog.Normalizers().Single(n=>n.Module=="games"&&n.Name=="tetris");
 var tetrisSample=JsonSerializer.SerializeToElement(new { personal_best=900,display=new {board=Enumerable.Repeat("..........",20).ToArray(),nextPiece="T",score=20,level=1,lines=0,paused=false,gameOver=false} });

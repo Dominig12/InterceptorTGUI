@@ -14,7 +14,7 @@ namespace Interceptor.Modules.BlueMoon
     {
         public static ModuleCatalog Create() => new(new IInterceptorModule[]
         {
-            new NavigationModule(), new PersonnelModule(), new EngineeringModule(), new AtmosphericsModule(), new ResearchModule(), new GamesModule()
+            new NavigationModule(), new PersonnelModule(), new EngineeringModule(), new AtmosphericsModule(), new ResearchModule(), new GamesModule(), new ChemistryModule()
         });
     }
 }

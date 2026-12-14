@@ -10,7 +10,7 @@
   }
   function ready() {
     var c=current();
-    if(!c||document.visibilityState==='hidden'||(['Gps','Telesci','ProblemComputer','ArcadeTetris','NtosTetris'].indexOf(c.name)<0))return null;
+    if(!c||document.visibilityState==='hidden'||(['Gps','Telesci','ProblemComputer','ArcadeTetris','NtosTetris','ChemDispenser'].indexOf(c.name)<0))return null;
     // The observer runs before the app reducer. Confirm the currently rendered backend
     // is interactive too; a pending/suspended/new window must never receive the old action.
     try{
@@ -260,6 +260,39 @@
       var icons={power:'power-off',updating:flag(data.updating)?'unlock':'lock',globalmode:'sync'};
       if(!empty(params)||!own(icons,action))return Promise.resolve('rejected');
       el=button(section('Control'),null,icons[action]);
+    }else if(context.name==='ChemDispenser'){
+      if(!flag(data.isBeakerLoaded)||data.recordingRecipe!==null&&data.recordingRecipe!==false||editing())return Promise.resolve('rejected');
+      if(action==='amount'){
+        var target=integer(params,'target',1,1000);
+        if(target===null)return Promise.resolve('rejected');
+        var doseSections=Array.prototype.filter.call(document.querySelectorAll('.Section__titleText'),function(n){
+          return visible(n)&&n.textContent.trim().indexOf('Доза:')===0;
+        });
+        if(doseSections.length!==1)return Promise.resolve('rejected');
+        el=button(doseSections[0].closest('.Section'),'+'+target,null);
+      }else if(action==='dispense'){
+        if(!fields(params,['reagent'])||!Array.isArray(data.chemicals))return Promise.resolve('rejected');
+        var chem=data.chemicals.filter(function(c){return c.id===params.reagent;});
+        if(chem.length!==1||typeof chem[0].title!=='string')return Promise.resolve('rejected');
+        el=button(document,chem[0].title,null);
+      }else if(action==='store'||action==='unstore'){
+        if(!fields(params,['id']))return Promise.resolve('rejected');
+        var contents=action==='store'?data.beakerContents:data.storedContents;
+        if(!Array.isArray(contents))return Promise.resolve('rejected');
+        var item=contents.filter(function(c){return c.id===params.id;});
+        if(item.length!==1||typeof item[0].name!=='string')return Promise.resolve('rejected');
+        var panel=section(action==='store'?'Ёмкость':'Хранилище');
+        if(!panel)return Promise.resolve('rejected');
+        var rows=Array.prototype.filter.call(panel.querySelectorAll('tr,.Table__row'),function(row){
+          return visible(row)&&Array.prototype.some.call(row.querySelectorAll('td,.Table__cell'),function(cell){
+            var t=cell.textContent.trim();return t.indexOf('u '+item[0].name) >= 0 &&
+              (t.slice(t.indexOf('u '+item[0].name)+2+item[0].name.length).trim()===''||
+               t.slice(t.indexOf('u '+item[0].name)+2+item[0].name.length).trim().indexOf('(')===0);
+          });
+        });
+        if(rows.length!==1)return Promise.resolve('rejected');
+        el=button(rows[0],null,action==='store'?'upload':'download');
+      }else return Promise.resolve('rejected');
     }else if(context.name==='ProblemComputer'){
       if(action==='select_game')return chooseProblem(command,context);
       if(action==='submit_answer')return answerProblem(command,context);
@@ -315,7 +348,7 @@
   setInterval(function(){
     var context=ready();
     if(polling||!context)return;
-    var interval=(context.name==='ArcadeTetris'||context.name==='NtosTetris')?50:context.name==='ProblemComputer'?100:1000;
+    var interval=(context.name==='ArcadeTetris'||context.name==='NtosTetris')?50:(context.name==='ProblemComputer'||context.name==='ChemDispenser')?100:1000;
     var now=Date.now();
     if(now-lastPoll<interval)return;
     lastPoll=now;

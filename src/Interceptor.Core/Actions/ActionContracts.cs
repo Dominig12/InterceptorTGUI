@@ -18,6 +18,8 @@ public static class ActionCatalog
 {
     // Match only the controls present in BlueMoon's Telesci.js and Gps.js.
     public static IReadOnlyList<ActionDefinition> List() => [
+        new("ChemDispenser","amount","target",1,1000),new("ChemDispenser","dispense","reagent"),
+        new("ChemDispenser","store","id"),new("ChemDispenser","unstore","id"),
         new("Gps","power"),new("Gps","updating"),new("Gps","globalmode"),
         new("Telesci","setRotation","ref",-900,900),
         new("Telesci","setAngle","ref",1,90),
@@ -43,6 +45,15 @@ public static class ActionCatalog
     {
         if(parameters.ValueKind!=JsonValueKind.Object)return false;
         var properties=parameters.EnumerateObject().ToArray();
+        if(definition.InterfaceName=="ChemDispenser" && definition.Name is ("dispense" or "store" or "unstore"))
+        {
+            if(properties.Length!=1||properties[0].Name!=definition.Parameter||
+                properties[0].Value.ValueKind!=JsonValueKind.String)return false;
+            var id=properties[0].Value.GetString();
+            return id is {Length:>0 and <=256} &&
+                System.Text.RegularExpressions.Regex.IsMatch(id,definition.Name=="dispense"
+                    ? @"^[a-z0-9_]+$" : @"^/datum/reagent(?:/[A-Za-z0-9_]+)+$");
+        }
         if(definition.InterfaceName=="ProblemComputer")
         {
             string? Get(string name)=>parameters.TryGetProperty(name,out var v)&&v.ValueKind==JsonValueKind.String?v.GetString():null;
@@ -81,6 +92,31 @@ public static class ActionCatalog
     {
         if(!Interactive(snapshot)||snapshot.InterfaceName!=definition.InterfaceName||
             !ValidParameters(definition,parameters))return false;
+        if(snapshot.InterfaceName=="ChemDispenser")
+        {
+            var d=snapshot.Data;
+            if(Datasets.DatasetJson.Flag(d,"isBeakerLoaded")!=true ||
+                Datasets.DatasetJson.Get(d,"recordingRecipe").ValueKind is not (JsonValueKind.Null or JsonValueKind.False))return false;
+            if(definition.Name=="amount")
+            {
+                var target=parameters.GetProperty("target").GetInt32();
+                var options=Datasets.DatasetJson.Get(d,"beakerTransferAmounts");
+                var step=Datasets.DatasetJson.Integer(d,"stepAmount");
+                return target==1||((target%5==0||step is >0&&target%step.Value==0)&&
+                    (options.ValueKind==JsonValueKind.Array&&options.EnumerateArray().Any(v=>Datasets.DatasetJson.Integer(v)==target)||
+                     options.ValueKind==JsonValueKind.Object&&options.EnumerateObject().Any(v=>Datasets.DatasetJson.Integer(v.Value)==target)));
+            }
+            var isDispense=definition.Name=="dispense";
+            var id=parameters.GetProperty(isDispense?"reagent":"id").GetString();
+            var items=Datasets.DatasetJson.Get(d,isDispense?"chemicals":definition.Name=="store"?"beakerContents":"storedContents");
+            var dose=Datasets.DatasetJson.Number(d,"amount");
+            if(dose is not >0||items.ValueKind!=JsonValueKind.Array||
+                !items.EnumerateArray().Any(x=>Datasets.DatasetJson.Text(x,"id")==id))return false;
+            if(definition.Name=="store")return Datasets.DatasetJson.Flag(d,"canStore")==true &&
+                Datasets.DatasetJson.Number(d,"maxVol")-Datasets.DatasetJson.Number(d,"storedVol")>=dose;
+            if(!(Datasets.DatasetJson.Number(d,"beakerMaxVolume")-Datasets.DatasetJson.Number(d,"beakerCurrentVolume")>=dose))return false;
+            return !isDispense||Datasets.DatasetJson.Number(d,"energy")>=dose;
+        }
         if(snapshot.InterfaceName=="ProblemComputer")
         {
             var screen=Datasets.DatasetJson.Text(snapshot.Data,"screen");
