@@ -8,8 +8,8 @@
       window.getComputedStyle(el).visibility === 'visible' &&
       window.getComputedStyle(el).display !== 'none';
   }
-  function ready() {
-    var c=current();
+  function ready(allowPending) {
+    var c=current(allowPending===true);
     if(!c||document.visibilityState==='hidden'||(['Gps','Telesci','ProblemComputer','ArcadeTetris','NtosTetris','ChemDispenser'].indexOf(c.name)<0))return null;
     // The observer runs before the app reducer. Confirm the currently rendered backend
     // is interactive too; a pending/suspended/new window must never receive the old action.
@@ -22,8 +22,11 @@
     return c;
   }
   function matches(command,context) {
-    var c=ready();
-    return c && c.epoch===context.epoch && c.sequence===context.sequence &&
+    // A guarded placement carries the actual fixed board and active cells. Capture revisions
+    // may advance while its HTTP poll is in flight; other actions keep exact sequence matching.
+    var guarded=command.action==='move_sequence'&&(context.name==='ArcadeTetris'||context.name==='NtosTetris');
+    var c=ready(guarded);
+    return c && c.epoch===context.epoch && (guarded||c.sequence===context.sequence) &&
       c.name===context.name && c.key===context.key &&
       command.sequence===context.sequence && command.interfaceName===context.name &&
       command.windowKey===context.key && Date.parse(command.expiresAt)>Date.now();
@@ -218,6 +221,15 @@
     }
     return null;
   }
+  function visibleTetrisCounters(){
+    var result=Object.create(null),nodes=document.querySelectorAll('.ArcadeTetris__stat');
+    Array.prototype.forEach.call(nodes,function(el){
+      if(!visible(el)||el.children.length<2)return;
+      var label=el.children[0].textContent.trim(),raw=el.children[1].textContent.trim();
+      if(/^\d{1,10}$/.test(raw))result[label]=Number(raw);
+    });
+    return {score:result['Счёт'],lines:result['Линии']};
+  }
   function tetrisSequence(command,context){
     var p=command.parameters;
     function validCells(a){return Array.isArray(a)&&a.length===4&&a.every(function(n,i){return Number.isInteger(n)&&n>=0&&n<200&&a.indexOf(n)===i;});}
@@ -226,6 +238,12 @@
        !validCells(p.active)||!validCells(p.landing)||!matches(command,context)||editing()||
        !context.data.display||context.data.display.paused!==false||context.data.display.gameOver!==false||
        !button(section('Управление'),'Пауза',null))return Promise.resolve('rejected');
+    // Do not accept a later piece even if its color/coordinates happen to match.
+    var counters=visibleTetrisCounters();
+    if(!context.tetrisCounters||counters.score!==context.tetrisCounters.score||
+       counters.lines!==context.tetrisCounters.lines||
+       !Number.isInteger(counters.score)||!Number.isInteger(counters.lines))
+      return Promise.resolve('rejected');
     var actual=activeCells(p.fixed,p.kind);
     if(!actual)return Promise.resolve('rejected');
     var a=coordinates(actual),expected=coordinates(p.active);
@@ -348,6 +366,10 @@
   setInterval(function(){
     var context=ready();
     if(polling||!context)return;
+    if(context.name==='ArcadeTetris'||context.name==='NtosTetris'){
+      var display=context.data.display;
+      context=Object.assign({},context,{tetrisCounters:display?{score:display.score,lines:display.lines}:null});
+    }
     var interval=(context.name==='ArcadeTetris'||context.name==='NtosTetris')?50:(context.name==='ProblemComputer'||context.name==='ChemDispenser')?100:1000;
     var now=Date.now();
     if(now-lastPoll<interval)return;

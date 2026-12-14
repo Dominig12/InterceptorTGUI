@@ -145,9 +145,9 @@
   };
   var createActions = /*__INTERCEPTOR_ACTION_ADAPTER__*/null;
   if (settings.actions && typeof createActions === 'function') {
-    createActions(settings,stream,function() {
+    createActions(settings,stream,function(allowPending) {
       if (!active || disabled || !cfg || cfg.status !== 2 || sentEpoch !== epoch ||
-          inFlight || pending || retryTimer) return null;
+          (!allowPending && (inFlight || pending || retryTimer))) return null;
       return {epoch:epoch,sequence:seq,name:cfg.interface,key:cfg.window.key,data:data};
     });
   }

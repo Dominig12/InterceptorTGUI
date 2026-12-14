@@ -79,3 +79,40 @@ test('problem navigation only invokes visible button',async()=>{
   s.tick();s.reply();await flush();
   assert.deepEqual(s.events,['click']);assert.equal(s.calls[1].body.state,'dispatched');
 });
+
+function tetrisFixture(name='ArcadeTetris'){
+  const fixed='.'.repeat(200),active=[13,14,15,16];
+  const s=fixture('move_sequence',{fixed,active,kind:'I',keys:'LD',landing:[192,193,194,195]},
+    {interfaceName:name,data:{display:{paused:false,gameOver:false,score:0,lines:0}}});
+  s.title.textContent='Управление';s.control.textContent='Пауза';
+  let cells=active.slice(),score=0;
+  const pixels=new Uint8ClampedArray(200*20*20*4);
+  const canvas={...s.control,width:200,height:400,getContext:()=>({getImageData:()=>{
+    pixels.fill(0);
+    for(const n of cells){const i=4*((Math.floor(n/10)*20+10)*200+(n%10)*20+10);pixels[i+1]=240;pixels[i+2]=240;}
+    return {data:pixels};
+  }})};
+  const stat=(label,value)=>({...s.control,children:[{textContent:label},{textContent:String(value)}]});
+  s.document.querySelectorAll=selector=>selector==='.ArcadeTetris__canvas'?[canvas]:
+    selector==='.ArcadeTetris__stat'?[stat('Счёт',score),stat('Линии',0)]:[s.title];
+  s.document.dispatchEvent=e=>{
+    s.events.push(e.key);
+    if(e.key==='ArrowLeft')cells=cells.map(n=>n-1);
+    if(e.key===' ')cells=[192,193,194,195];
+  };
+  return {...s,advanceScore:()=>score=20};
+}
+test('guarded placement tolerates a newer capture revision for the same visible piece',async()=>{
+  for(const name of ['ArcadeTetris','NtosTetris']){
+    const s=tetrisFixture(name);
+    s.tick();s.stale();s.reply();await flush();
+    assert.deepEqual(s.events,['ArrowLeft',' ']);
+    assert.equal(s.calls[1].body.state,'dispatched');
+  }
+});
+test('guarded placement rejects a different turn or closed window',async()=>{
+  for(const change of ['advanceScore','close']){
+    const s=tetrisFixture();s.tick();s[change]();s.reply();await flush();
+    assert.equal(s.events.length,0);assert.equal(s.calls[1].body.state,'rejected');
+  }
+});
