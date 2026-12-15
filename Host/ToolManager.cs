@@ -25,7 +25,7 @@ public sealed class ToolManager : IHostedService, IDisposable
     private readonly string? actionKey;
     private readonly HttpClient http = new() { Timeout = TimeSpan.FromMinutes(10) };
     private readonly SemaphoreSlim gate = new(1,1);
-    private readonly Dictionary<string,(Process Process,bool Actions)> running = new(StringComparer.Ordinal);
+    private readonly Dictionary<string,(Process Process,bool Actions,bool Web)> running = new(StringComparer.Ordinal);
     private readonly Dictionary<string,string> available = new(StringComparer.Ordinal);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private bool stopping;
@@ -68,7 +68,7 @@ public sealed class ToolManager : IHostedService, IDisposable
         bool active = IsRunning(tool);
         return new(tool.Id,installed?.Version,available.GetValueOrDefault(tool.Id),
             active?"running":installed is null?"notInstalled":"stopped",
-            active && running[tool.Id].Actions, tool.Web && active?"http://127.0.0.1:5092/":null, !string.IsNullOrEmpty(actionKey));
+            active && running[tool.Id].Actions, active && running[tool.Id].Web?"http://127.0.0.1:5092/":null, !string.IsNullOrEmpty(actionKey));
     }
     public async Task<ToolStatus[]> ListAsync(CancellationToken ct)
     {
@@ -228,9 +228,19 @@ public sealed class ToolManager : IHostedService, IDisposable
         var dir=Path.Combine(ToolRoot(tool),"packages",package.Directory);
         var data=Path.Combine(ToolRoot(tool),"data");
         Directory.CreateDirectory(data);
+        // AutoChemMaster v1 contracts without UI metadata were browser-based.
+        // New desktop packages explicitly declare their native presentation.
+        bool web=tool.Web;
+        var contract=Path.Combine(dir,"bm-tools-contract.json");
+        if(File.Exists(contract))
+        {
+            using var doc=JsonDocument.Parse(File.ReadAllText(contract));
+            if(doc.RootElement.TryGetProperty("ui",out var ui)&&ui.ValueKind==JsonValueKind.String)
+                web=ui.GetString() switch {"desktop"=>false,"web"=>true,_=>throw new InvalidDataException("Unknown package UI mode.")};
+        }
         var start=new ProcessStartInfo(Path.Combine(dir,tool.Exe))
         {
-            WorkingDirectory=dir,UseShellExecute=false,CreateNoWindow=tool.Web,RedirectStandardInput=tool.Web
+            WorkingDirectory=dir,UseShellExecute=false,CreateNoWindow=web,RedirectStandardInput=web
         };
         // Never inherit host administrator, ingestion, action or other Interceptor configuration.
         foreach (var key in start.Environment.Keys.Where(k=>k.StartsWith("Interceptor__",StringComparison.OrdinalIgnoreCase)||
@@ -242,7 +252,7 @@ public sealed class ToolManager : IHostedService, IDisposable
         start.Environment["BM_TOOLS_ACTION_KEY"]=actions?actionKey!:"";
         start.Environment["BM_TOOLS_DATA_DIRECTORY"]=data;
         var process=Process.Start(start)??throw new InvalidOperationException("Failed to start application.");
-        running.Add(tool.Id,(process,actions));
+        running.Add(tool.Id,(process,actions,web));
     }
     private async Task Stop(Tool tool,CancellationToken ct)
     {
@@ -250,7 +260,7 @@ public sealed class ToolManager : IHostedService, IDisposable
         var p=running[tool.Id].Process;
         try
         {
-            if (tool.Web) await p.StandardInput.WriteLineAsync("stop");
+            if (running[tool.Id].Web) await p.StandardInput.WriteLineAsync("stop");
             else p.CloseMainWindow();
         }
         catch (InvalidOperationException) when(p.HasExited) {}
