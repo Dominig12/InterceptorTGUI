@@ -210,11 +210,36 @@ Check(moduleCatalog.Modules.Count==7&&moduleCatalog.Registrations.Count==13,"mod
 Check(moduleCatalog.Registry.Definitions.Count==13&&moduleCatalog.Normalizers().Count()==13,"single declaration supplies registry and normalizers");
 Check(moduleCatalog.Registrations.All(r=>r.Definition.SchemaVersion==r.Normalizer.SchemaVersion),"module schema versions consistent");
 var chemNormalizer=moduleCatalog.Normalizers().Single(n=>n.Module=="chemistry"&&n.Name=="dispenser");
+var dispenser=JsonDocument.Parse("""
+    {"isBeakerLoaded":1,"recordingRecipe":0,"isEmagged":1,"beakerTransferAmounts":[],"amount":10,"canStore":1,
+     "phAcidName":"Acid","phAcidPH":1.5,"phBaseName":"Base","phBasePH":12.3,"maxVol":100,"storedVol":99,
+     "chemicals":[{"id":"water","title":"Water","pH":7,"reagentColor":"#112233"}],
+     "beakerContents":[{"id":"/datum/reagent/water","name":"Water","volume":0.75,"pH":7,"reagentColor":"#123456"}]}
+    """).RootElement;
+var reading=chemNormalizer.Normalize(dispenser);
+Check(!reading.GetProperty("recording").GetBoolean()&&reading.GetProperty("isEmagged").GetBoolean()&&
+    reading.GetProperty("phAcidName").GetString()=="Acid"&&reading.GetProperty("phBasePH").GetDouble()==12.3&&
+    reading.GetProperty("chemicals")[0].GetProperty("reagentColor").GetString()=="#112233"&&
+    reading.GetProperty("beaker")[0].GetProperty("reagentColor").GetString()=="#123456",
+    "BlueMoon dispenser panel state and chemical colours");
+Check(reading.GetProperty("transferAmounts").GetArrayLength()==10&&
+    ChemDispenserControls.TransferAmounts(JsonSerializer.SerializeToElement(new{beakerTransferAmounts=new{a=2,b=2,c=6}}))!.SequenceEqual([2,6])&&
+    ChemDispenserControls.TransferAmounts(JsonSerializer.SerializeToElement(new{isBeakerLoaded=1})) is null,
+    "BlueMoon empty preset fallback, object amounts and absent data");
+var dispenserSnapshot=first with {InterfaceName="ChemDispenser",Config=JsonSerializer.SerializeToElement(new{status=2}),Data=dispenser};
+var amountChem=ActionCatalog.Find("ChemDispenser","amount")!;
+Check(ActionCatalog.Available(dispenserSnapshot,amountChem,JsonSerializer.SerializeToElement(new{target=60}))&&
+    !ActionCatalog.Available(dispenserSnapshot,amountChem,JsonSerializer.SerializeToElement(new{target=55}))&&
+    ChemDispenserControls.Recording(JsonSerializer.SerializeToElement(new{recordingRecipe=Array.Empty<int>()}))&&
+    ChemDispenserControls.Recording(JsonSerializer.SerializeToElement(new{})),
+    "chemistry accepts rendered presets and blocks ambiguous recording state");
 var chemAction=ActionCatalog.Find("ChemDispenser","dispense")!;
 Check(ActionCatalog.ValidParameters(chemAction,JsonSerializer.SerializeToElement(new{reagent="water"}))&&
     !ActionCatalog.ValidParameters(chemAction,JsonSerializer.SerializeToElement(new{reagent="/datum/reagent/water"})),
     "chemical dispense uses ckey");
 var storeChem=ActionCatalog.Find("ChemDispenser","store")!;
+Check(ActionCatalog.Available(dispenserSnapshot,storeChem,JsonSerializer.SerializeToElement(new{id="/datum/reagent/water"})),
+    "storage has room for a fractional remainder smaller than the selected dose");
 Check(ActionCatalog.ValidParameters(storeChem,JsonSerializer.SerializeToElement(new{id="/datum/reagent/water"}))&&
     !ActionCatalog.ValidParameters(storeChem,JsonSerializer.SerializeToElement(new{id="water"})),
     "chemical storage uses DM typepath");

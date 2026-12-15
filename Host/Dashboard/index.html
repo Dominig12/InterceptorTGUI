@@ -1,104 +1,183 @@
 <!doctype html>
-<html lang="en">
+<html lang="ru">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>InterceptorTGUI — Interface Inspector</title>
-<link rel="stylesheet" href="/dashboard/style.css">
-<script defer src="/dashboard/model.js"></script>
-<script defer src="/dashboard/dataset-model.js"></script>
-<script defer src="/dashboard/datasets.js"></script>
-<script defer src="/dashboard/app.js"></script>
-<script defer src="/dashboard/settings.js"></script>
-<script defer src="/dashboard/services.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Интерцептор · BM TOOLS</title>
+  <link rel="stylesheet" href="/dashboard/style.css">
+  <script defer src="/dashboard/model.js"></script>
+  <script defer src="/dashboard/dataset-model.js"></script>
+  <script defer src="/dashboard/datasets.js"></script>
+  <script defer src="/dashboard/app.js"></script>
+  <script defer src="/dashboard/settings.js"></script>
+  <script defer src="/dashboard/services.js"></script>
 </head>
 <body>
 <header class="header">
-  <div class="brand"><span class="brand-icon" aria-hidden="true">IT</span><div><h1>InterceptorTGUI</h1><p>Local interface inspector</p></div></div>
-  <div class="connection"><span id="connection" class="pill" role="status">Disconnected</span><span id="global-revision" class="muted">Revision —</span></div>
+  <div class="shell">
+    <div class="brand"><span class="brand-icon" aria-hidden="true">BM</span><div><p>BM TOOLS</p><h1>Интерцептор</h1></div></div>
+    <div class="connection">
+      <span id="global-revision" class="muted" hidden></span>
+      <span id="connection" class="pill" role="status">Нет подключения</span>
+      <button id="disconnect" class="quiet" hidden>Отключиться</button>
+    </div>
+  </div>
+  <nav class="shell nav" aria-label="Разделы Интерцептора">
+    <button data-view="overview" aria-pressed="true">Обзор</button>
+    <button data-view="inspector" aria-pressed="false">Инспектор</button>
+    <button data-view="datasets" aria-pressed="false">Данные</button>
+    <button data-view="catalog" aria-pressed="false">Каталог</button>
+    <button data-view="sources" aria-pressed="false">Источники</button>
+    <button data-view="diagnostics" aria-pressed="false">Диагностика</button>
+    <button data-view="services" aria-pressed="false">Приложения</button>
+    <button data-view="settings" aria-pressed="false">Настройки</button>
+  </nav>
 </header>
 <!-- REPLAY_MODE -->
-<section class="auth" aria-label="Connect to service">
-  <label for="key">Read key</label><input id="key" type="password" autocomplete="off" placeholder="Interceptor__ReadKey">
-  <button id="connect" class="primary">Connect</button><button id="disconnect" disabled>Disconnect</button>
-  <span class="muted">Local only · credentials held in memory</span>
-</section>
-<div id="error" class="notice" role="alert" hidden></div>
-<nav class="nav" aria-label="Dashboard views">
-  <button data-view="inspector" aria-pressed="true">Inspector</button>
-  <button data-view="datasets" aria-pressed="false">Datasets</button>
-  <button data-view="catalog" aria-pressed="false">Catalog</button>
-  <button data-view="sources" aria-pressed="false">Source health</button>
-  <button data-view="diagnostics" aria-pressed="false">Diagnostics</button>
-  <button data-view="services" aria-pressed="false">Services</button>
-  <button data-view="settings" aria-pressed="false">Settings</button>
-</nav>
-<main>
-<section id="inspector" class="workspace">
-  <aside class="sidebar">
-    <h2>Sources &amp; interfaces <span id="count" class="count">0</span></h2>
-    <label class="sr-only" for="search">Search interfaces</label>
-    <input id="search" type="search" placeholder="Search interfaces, sessions…">
-    <label class="check"><input id="show-closed" type="checkbox"> Include closed streams</label>
-    <div id="tree" class="tree"><p class="empty">Connect to the local service.</p></div>
-  </aside>
-  <article class="detail">
-    <div class="detail-head"><div><h2 id="interface-title">Interface inspector</h2><p id="identity" class="muted">Select an interface from the source tree.</p></div><span id="interface-status" class="pill">—</span></div>
-    <div id="metadata" class="metadata"></div>
+<main class="shell">
+  <div id="error" class="notice" role="alert" hidden></div>
+  <div class="intro" id="intro">
+    <section id="auth" class="panel">
+      <div class="detail-head"><h2>Подключение к службе</h2><code id="endpoint"></code></div>
+      <p id="read-hint" class="muted">Скопируйте значение ReadKey из файла keys.txt в папке Интерцептора.</p>
+      <div class="toolbar">
+        <label class="sr-only" for="key">Ключ чтения</label>
+        <input id="key" type="password" autocomplete="off" placeholder="Ключ чтения · ReadKey">
+        <button id="connect" class="primary">Подключиться</button>
+      </div>
+    </section>
+    <section id="live-summary" class="panel" hidden>
+      <div class="detail-head"><h2>Статус службы</h2><code id="connected-address"></code></div>
+      <div id="overview-metrics" class="metrics"></div>
+    </section>
+    <section id="profile-guide" class="panel guide">
+      <h2>Один профиль для трёх приложений</h2>
+      <p class="muted">Сохраните подключение в настройках. В приложении выберите «Из Интерцептора». Для настройки нужен AdminKey.</p>
+      <button class="link" data-jump="settings">Настроить профиль <span aria-hidden="true">→</span></button>
+    </section>
+  </div>
+  <section id="overview">
+    <div class="detail-head"><h2>Приложения BM Tools</h2><button class="link" data-jump="services">Управление <span aria-hidden="true">→</span></button></div>
+    <div class="tools-grid">
+      <article class="panel tool" data-tool="chemistry">
+        <div class="detail-head">
+          <svg class="symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8m-6 0v7l-6 9a1.4 1.4 0 0 0 1.3 2h13.4a1.4 1.4 0 0 0 1.3-2l-6-9V3M7 15c3-2 7 2 10 0"/></svg>
+          <span class="pill">Нет данных</span>
+        </div>
+        <div><h3>AutoChemMaster</h3><p class="muted">Автохимия и планирование синтеза</p></div>
+        <div class="interfaces"><button data-interface-name="ChemDispenser">ChemDispenser</button></div>
+      </article>
+      <article class="panel tool" data-tool="navigation">
+        <div class="detail-head">
+          <svg class="symbol" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/></svg>
+          <span class="pill">Нет данных</span>
+        </div>
+        <div><h3>GpsTrackerUltimate</h3><p class="muted">Карта, приёмники GPS и теленаука</p></div>
+        <div class="interfaces"><button data-interface-name="Gps">Gps</button><button data-interface-name="Telesci">Telesci</button></div>
+      </article>
+      <article class="panel tool" data-tool="games">
+        <div class="detail-head">
+          <svg class="symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6h10c3 0 4 5 5 11 0 3-3 3-5 0l-2-2H9l-2 2c-2 3-5 3-5 0C3 11 4 6 7 6Z M6 11h4m-2-2v4m7-1h.1m2-2h.1"/></svg>
+          <span class="pill">Нет данных</span>
+        </div>
+        <div><h3>ArcadeScienceBM</h3><p class="muted">Аркадные игры и задачи с проводами</p></div>
+        <div class="interfaces"><button data-interface-name="ArcadeTetris">ArcadeTetris</button><button data-interface-name="NtosTetris">NtosTetris</button><button data-interface-name="ProblemComputer">ProblemComputer</button></div>
+      </article>
+    </div>
+    <p id="tools-hint" class="muted">Нажмите на имя интерфейса, чтобы найти его в инспекторе. Для просмотра данных подключитесь к службе.</p>
+  </section>
+  <section id="inspector" class="workspace" hidden>
+    <aside class="sidebar">
+      <h2>Интерфейсы <span id="count" class="count">0</span></h2>
+      <label class="sr-only" for="search">Поиск интерфейсов</label>
+      <input id="search" type="search" placeholder="Интерфейс или сеанс">
+      <label class="check"><input id="show-closed" type="checkbox"> Показать закрытые</label>
+      <div id="tree" class="tree"></div>
+    </aside>
+    <article class="detail">
+      <div class="detail-head"><div><h2 id="interface-title">Инспектор</h2><p id="identity" class="muted"></p></div><span id="interface-status" class="pill">—</span></div>
+      <div id="metadata" class="metadata"></div>
+      <div class="toolbar">
+        <label for="revision">Версия</label><select id="revision" disabled><option value="live">Текущая</option></select>
+        <label for="section">Раздел</label><select id="section"><option value="data">Данные</option><option value="config">Настройки</option><option value="shared">Общие поля</option></select>
+        <button id="copy" disabled>Скопировать JSON</button>
+      </div>
+      <div class="toolbar">
+        <label for="field-search">Поиск</label><input id="field-search" type="search" placeholder="Путь или значение">
+        <label class="check"><input id="diff" type="checkbox"> Сравнить с предыдущей версией</label>
+      </div>
+      <p id="history-note" class="muted"></p>
+      <div id="json" class="json" aria-label="Инспектор JSON"></div>
+    </article>
+  </section>
+  <section id="datasets" class="panel" hidden>
+    <div class="detail-head"><div><h2>Наборы данных</h2><p id="dataset-description" class="muted"></p></div><span id="dataset-status" class="pill" role="status"></span></div>
+    <div class="toolbar"><label for="dataset-family">Набор</label><select id="dataset-family" disabled></select><button id="dataset-retry" disabled>Обновить список</button><span id="dataset-revision" class="muted"></span></div>
+    <div class="workspace">
+      <aside class="sidebar"><h2>Устройства <span id="dataset-count" class="count">0</span></h2><label class="sr-only" for="dataset-search">Поиск устройств</label><input id="dataset-search" type="search" placeholder="Источник, сеанс или поток"><div id="dataset-instances" class="tree"></div></aside>
+      <article class="detail"><div id="dataset-meta" class="metadata"></div><div class="toolbar"><label class="sr-only" for="dataset-field-search">Поиск полей</label><input id="dataset-field-search" type="search" placeholder="Поиск по полям"><button id="dataset-copy" disabled>Скопировать JSON</button></div><div id="dataset-json" class="json" aria-label="Поля устройства"></div></article>
+    </div>
+    <p class="muted">Данные разных устройств разделены по источнику, сеансу и потоку. Значение null означает отсутствие данных.</p>
+  </section>
+  <section id="catalog" class="panel" hidden>
+    <div class="detail-head"><div><h2>Каталог интерфейсов</h2><p class="muted">Поддерживаемые схемы и поля, доступные для чтения.</p></div><button id="catalog-refresh">Обновить</button></div>
+    <label class="sr-only" for="catalog-search">Поиск по каталогу</label><input id="catalog-search" type="search" placeholder="Интерфейс, модуль или поле"><div id="catalog-list" class="catalog-list"></div>
+  </section>
+  <section id="sources" class="panel" hidden>
+    <div class="detail-head"><div><h2>Источники DreamSeeker</h2><p class="muted">Обнаружение файлов и приём запросов проверяются отдельно каждые 3 секунды.</p></div><button id="sources-refresh">Обновить</button></div>
+    <div id="source-summary" class="source-grid"></div>
+    <div id="source-metrics" class="metrics"></div>
+    <h2>Ответы HTTP</h2><div id="source-http" class="metrics"></div>
+    <p class="muted">Совместимый файл может ещё не использоваться. Если запросов нет, откройте разрешённый интерфейс в игре.</p>
+  </section>
+  <section id="diagnostics" class="panel" hidden>
+    <div class="detail-head"><div><h2>Диагностика службы</h2><p class="muted">Статистика обработки данных обновляется каждые 3 секунды.</p></div><button id="diagnostics-refresh">Обновить</button></div>
+    <div id="metrics" class="metrics"></div><pre id="diagnostics-json" class="json-raw"></pre>
+  </section>
+  <section id="settings" class="panel" hidden>
+    <div><h2>Настройки Интерцептора</h2><p class="muted">Для управляемой установки Windows. Ключ администратора находится в файле keys.txt.</p></div>
     <div class="toolbar">
-      <label for="revision">Revision</label><select id="revision" disabled><option value="live">Live</option></select>
-      <label for="section">Section</label><select id="section"><option value="data">Data</option><option value="config">Config</option><option value="shared">Shared</option></select>
-      <button id="copy" disabled>Copy JSON</button>
+      <label class="sr-only" for="admin-key">Ключ администратора</label>
+      <input id="admin-key" type="password" autocomplete="off" placeholder="Ключ администратора · AdminKey">
+      <button id="settings-load" class="primary">Открыть настройки</button><button id="settings-lock">Заблокировать</button>
     </div>
-    <div class="toolbar">
-      <label for="field-search">Search fields</label><input id="field-search" type="search" placeholder="Path or value">
-      <label class="check"><input id="diff" type="checkbox"> Compare with previous</label>
+    <p id="settings-message" role="status" class="muted"></p>
+    <div id="settings-editor" hidden>
+      <article id="profile" class="catalog-item" hidden>
+        <div>
+          <h3>Профиль BM Tools</h3>
+          <p>Сохраните действующий адрес и ключ чтения для текущей учётной записи Windows. Затем нажмите «Из Интерцептора» в нужном приложении.</p>
+          <p class="muted">Файл защищён Windows DPAPI. Любая программа под вашей учётной записью может прочитать профиль. Не включайте действия без разрешения.</p>
+        </div>
+        <div><label class="check"><input id="profile-actions" type="checkbox"> Включить ключ действий</label><button id="profile-save" class="primary">Сохранить профиль</button></div>
+        <p id="profile-status" class="muted" role="status"></p>
+      </article>
+      <div class="settings-grid">
+        <article class="catalog-item">
+          <h3>После перезапуска</h3>
+          <label class="setting-row" for="settings-port">Порт HTTP <input type="number" id="settings-port" min="1024" max="65535"></label>
+          <label class="check"><input id="settings-enabled" type="checkbox"> Читать данные DreamSeeker</label>
+          <h3>Модули и интерфейсы</h3><p class="muted">Для новых интерфейсов потребуется подтверждение. Выбирайте только разрешённые на сервере.</p><div id="settings-interfaces"></div>
+        </article>
+        <article class="catalog-item active-settings">
+          <h3>Сейчас работает</h3><div id="settings-active" class="metrics"></div>
+          <p class="muted">Чтобы применить изменения, перезапустите службу в системном трее и заново откройте нужные окна игры.</p>
+          <button id="settings-save" class="primary">Сохранить настройки</button>
+        </article>
+      </div>
     </div>
-    <p id="history-note" class="muted">Revision history is kept in this browser session only.</p>
-    <div id="json" class="json" aria-label="JSON inspector"><p class="empty">No interface selected.</p></div>
-  </article>
-</section>
-<section id="datasets" class="panel" hidden>
-  <div class="detail-head"><div><h2>Normalized datasets</h2><p id="dataset-description" class="muted">Select a normalized dataset family.</p></div><span id="dataset-status" class="pill" role="status">Disconnected</span></div>
-  <div class="toolbar"><label for="dataset-family">Family</label><select id="dataset-family" disabled></select><button id="dataset-retry" disabled>Reload catalog</button><span id="dataset-revision" class="muted">Revision —</span></div>
-  <div class="workspace">
-    <aside class="sidebar"><h2>Active instances <span id="dataset-count" class="count">0</span></h2><label class="sr-only" for="dataset-search">Search instances</label><input id="dataset-search" type="search" placeholder="Source, session or stream"><div id="dataset-instances" class="tree"></div></aside>
-    <article class="detail"><div id="dataset-meta" class="metadata"></div><div class="toolbar"><label class="sr-only" for="dataset-field-search">Search fields</label><input id="dataset-field-search" type="search" placeholder="Search normalized fields"><button id="dataset-copy" disabled>Copy JSON</button></div><div id="dataset-json" class="json" aria-label="Normalized dataset inspector"></div></article>
-  </div>
-  <p class="muted">Instances are scoped by source, session and stream. Missing values are null; data is not merged across devices.</p>
-</section>
-<section id="catalog" class="panel" hidden><div class="detail-head"><div><h2>Interface catalog</h2><p class="muted">Supported schema definitions and effective capture fields.</p></div><button id="catalog-refresh">Refresh</button></div><label class="sr-only" for="catalog-search">Search catalog</label><input id="catalog-search" type="search" placeholder="Filter catalog"><div id="catalog-list" class="catalog-list"></div></section>
-<section id="sources" class="panel" hidden>
-  <div class="detail-head"><div><h2>DreamSeeker source health</h2><p class="muted">Discovery and HTTP receipt are independent. Refreshes every 3 seconds.</p></div><button id="sources-refresh">Refresh</button></div>
-  <div id="source-summary" class="source-grid"></div>
-  <div id="source-metrics" class="metrics"></div>
-  <h2>HTTP outcomes</h2><div id="source-http" class="source-http"></div>
-  <p class="muted">A compatible cache file does not confirm that its page has executed. No requests may also mean no authorized interface is open.</p>
-</section>
-<section id="diagnostics" class="panel" hidden><div class="detail-head"><div><h2>Service diagnostics</h2><p class="muted">Live state and ingestion statistics · refresh every 3 seconds when visible.</p></div><button id="diagnostics-refresh">Refresh</button></div><div id="metrics" class="metrics"></div><pre id="diagnostics-json" class="json-raw"></pre></section>
-<section id="settings" class="panel" hidden>
-  <div class="detail-head"><div><h2>Service settings</h2><p class="muted">Managed mode only · changes apply after a manual restart.</p></div></div>
-  <div class="toolbar"><label for="admin-key">Admin key</label><input id="admin-key" type="password" autocomplete="off" placeholder="Separate admin key"><button id="settings-load">Unlock / reload</button><button id="settings-lock">Lock</button></div>
-  <p id="settings-message" role="status" class="muted">Enter the admin key to load local configuration.</p>
-  <div id="settings-editor" hidden>
-    <div class="settings-grid">
-      <article class="catalog-item"><h2>Pending configuration</h2><label class="setting-row" for="settings-port">HTTP port <input type="number" id="settings-port" min="1024" max="65535"></label><label class="check setting-row"><input id="settings-enabled" type="checkbox"> Enable cache source</label>
-      <h2>Modules &amp; interfaces</h2><p class="muted">Toggle a module or individual interfaces. New interfaces can be selected here; saving requires confirmation of the additional local authorization.</p><div id="settings-interfaces"></div></article>
-      <article class="catalog-item"><h2>Currently running</h2><pre id="settings-active" class="settings-active"></pre><p class="muted">Use Restart service in the Windows tray after saving. Running state is not changed until restart.</p></article>
+  </section>
+  <section id="services" class="panel" hidden>
+    <div><h2>Управление приложениями</h2><p class="muted">Установка из GitHub Releases, обновление и запуск на этом компьютере.</p></div>
+    <div class="toolbar"><label class="sr-only" for="services-key">Ключ администратора</label><input id="services-key" type="password" autocomplete="off" placeholder="Ключ администратора · AdminKey"><button id="services-load" class="primary">Открыть приложения</button><button id="services-lock">Заблокировать</button></div>
+    <p id="services-message" class="muted" role="status"></p>
+    <div id="services-editor" hidden>
+      <div class="toolbar"><button id="services-check-all">Проверить обновления</button><button id="services-update-all">Установить или обновить все остановленные</button></div>
+      <div id="services-list" class="catalog-list"></div>
+      <p class="muted">При запуске приложение получит подключение автоматически. Действия в игре требуют отдельного разрешения. Перед обновлением остановите приложение.</p>
     </div>
-    <div class="toolbar"><button id="settings-save" class="primary">Save for next restart</button></div>
-  </div>
-</section>
-<section id="services" class="panel" hidden>
-  <div class="detail-head"><div><h2>Service manager</h2><p class="muted">Install trusted BM tools from GitHub Releases. Start or stop each local application independently.</p></div></div>
-  <div class="toolbar"><label for="services-key">Admin key</label><input id="services-key" type="password" autocomplete="off" placeholder="Separate admin key"><button id="services-load">Unlock / reload</button><button id="services-lock">Lock</button></div>
-  <p id="services-message" class="muted" role="status">Enter the admin key. Windows managed installations only.</p>
-  <div id="services-editor" hidden>
-    <div class="toolbar"><button id="services-check-all">Check all</button><button id="services-update-all">Install / update all stopped services</button></div>
-    <div id="services-list" class="catalog-list"></div>
-    <p class="muted">Starting an application never initiates game operations. Action access requires explicit permission and existing host authorization. Updates preserve managed data; running services must be stopped before updating.</p>
-  </div>
-</section>
+  </section>
 </main>
-<footer>Local dashboard · read-only data access · separate administration · no persistent history</footer>
-</body></html>
+<footer class="shell"><span>InterceptorTGUI</span> Локальная панель · ключи в памяти вкладки · без сохранения истории</footer>
+</body>
+</html>

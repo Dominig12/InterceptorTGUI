@@ -18,5 +18,11 @@ function Protect-InstanceDirectory([string]$path) {
     $inherit = [Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit
     $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,[Security.AccessControl.FileSystemRights]::FullControl,$inherit,
         [Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow))
-    Set-Acl -LiteralPath $path -AclObject $acl
+    # Persist only the modified owner and access rules. Set-Acl can also request
+    # audit privileges on reconfiguration, which a standard user does not have.
+    if ($PSVersionTable.PSEdition -eq 'Core') {
+        [IO.FileSystemAclExtensions]::SetAccessControl([IO.DirectoryInfo]$item,$acl)
+    } else {
+        [IO.Directory]::SetAccessControl($item.FullName,$acl)
+    }
 }

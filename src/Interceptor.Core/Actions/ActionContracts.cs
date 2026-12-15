@@ -96,22 +96,29 @@ public static class ActionCatalog
         {
             var d=snapshot.Data;
             if(Datasets.DatasetJson.Flag(d,"isBeakerLoaded")!=true ||
-                Datasets.DatasetJson.Get(d,"recordingRecipe").ValueKind is not (JsonValueKind.Null or JsonValueKind.False or JsonValueKind.Undefined) && Datasets.DatasetJson.Number(d,"recordingRecipe")!=0)return false;
+                Datasets.ChemDispenserControls.Recording(d))return false;
             if(definition.Name=="amount")
             {
                 var target=parameters.GetProperty("target").GetInt32();
-                var options=Datasets.DatasetJson.Get(d,"beakerTransferAmounts");
+                var options=Datasets.ChemDispenserControls.TransferAmounts(d);
                 var step=Datasets.DatasetJson.Integer(d,"stepAmount");
                 return target==1||((target%5==0||step is >0&&target%step.Value==0)&&
-                    (options.ValueKind==JsonValueKind.Array&&options.EnumerateArray().Any(v=>Datasets.DatasetJson.Integer(v)==target)||
-                     options.ValueKind==JsonValueKind.Object&&options.EnumerateObject().Any(v=>Datasets.DatasetJson.Integer(v.Value)==target)));
+                    options?.Contains(target)==true);
             }
             var isDispense=definition.Name=="dispense";
             var id=parameters.GetProperty(isDispense?"reagent":"id").GetString();
             var items=Datasets.DatasetJson.Get(d,isDispense?"chemicals":definition.Name=="store"?"beakerContents":"storedContents");
             var dose=Datasets.DatasetJson.Number(d,"amount");
-            if(dose is not >0||items.ValueKind!=JsonValueKind.Array||
-                !items.EnumerateArray().Any(x=>Datasets.DatasetJson.Text(x,"id")==id))return false;
+            if(dose is not >0||items.ValueKind!=JsonValueKind.Array)return false;
+            var matches=items.EnumerateArray().Where(x=>Datasets.DatasetJson.Text(x,"id")==id).Take(2).ToArray();
+            if(matches.Length!=1)return false;
+            if(!isDispense)
+            {
+                // trans_id_to can transfer a smaller remainder, including a fractional volume.
+                var volume=Datasets.DatasetJson.Number(matches[0],"volume");
+                if(volume is not >0)return false;
+                dose=Math.Min(dose.Value,volume.Value);
+            }
             if(definition.Name=="store")return Datasets.DatasetJson.Flag(d,"canStore")==true &&
                 Datasets.DatasetJson.Number(d,"maxVol")-Datasets.DatasetJson.Number(d,"storedVol")>=dose;
             if(!(Datasets.DatasetJson.Number(d,"beakerMaxVolume")-Datasets.DatasetJson.Number(d,"beakerCurrentVolume")>=dose))return false;

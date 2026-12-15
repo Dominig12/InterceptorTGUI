@@ -10,6 +10,7 @@ using Interceptor.Core.Recording;
 using Interceptor.Core.Modules;
 using Interceptor.Modules.BlueMoon;
 using Interceptor.Host;
+using BmTools;
 
 // Local launcher discovers the exact built-in catalog without starting a service or reading keys.
 if (args.Length == 1 && args[0] == "--list-modules-json")
@@ -246,6 +247,26 @@ app.Use(async (context, next) =>
 var api = app.MapGroup("/api/v1");
 if (toolManager is { } manager)
 {
+    // Export only the running service's client credentials under the launching Windows account.
+    // The browser receives a status code, never the contents of the protected profile.
+    var profileGate = new object();
+    api.MapPost("/admin/profile", (bool actions, bool replace) =>
+    {
+        if (actions && !capturePolicy.ActionsEnabled) return Results.BadRequest();
+        lock (profileGate)
+        {
+            if (!replace && BmToolsProfile.Exists) return Results.Conflict();
+            try
+            {
+                new BmToolsProfile($"http://127.0.0.1:{port}", readKey, actions ? actionKey! : "").Save();
+                return Results.NoContent();
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                return Results.Problem("Unable to save the local client profile.");
+            }
+        }
+    });
     api.MapGet("/admin/services", async (CancellationToken ct) =>
     {
         try { return Results.Ok(await manager.ListAsync(ct)); }
@@ -271,7 +292,9 @@ if (managedStore is not null && activeSettings is not null)
         try
         {
             var pending = store.Read();
-            return Results.Ok(new { active, pending, modules = modules.Modules, restartRequired = !ManagedSettingsStore.Same(active, pending.Settings) });
+            return Results.Ok(new { active, pending, modules = modules.Modules,
+                profileAvailable = toolManager is not null, profileExists = toolManager is not null && BmToolsProfile.Exists,
+                restartRequired = !ManagedSettingsStore.Same(active, pending.Settings) });
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException)
         { return Results.Problem("Managed settings cannot be read."); }
@@ -434,5 +457,5 @@ api.MapGet("/events", async (HttpContext context, StateStore store) =>
     }
 });
 app.MapHub<StreamHub>("/stream");
-app.MapDashboard(replay is not null);
+app.MapDashboard(replay is not null, managedMode, toolManager is not null);
 app.Run();

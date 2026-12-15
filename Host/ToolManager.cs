@@ -14,7 +14,7 @@ public sealed class ToolManager : IHostedService, IDisposable
     private sealed record Package(string Version, string Directory);
     private sealed record Release(Version Version, string Tag, string Url, string? Digest, bool Sidecar);
     public sealed record ToolStatus(string Id, string? InstalledVersion, string? AvailableVersion,
-        string State, bool ActionAccess, string? WebUrl);
+        string State, bool ActionAccess, string? WebUrl, bool ActionsEnabled);
     private static readonly Tool[] Catalog =
     [
         new("GpsTrackerUltimateV1", "GpsTrackerUltimate.exe", false, false),
@@ -68,7 +68,7 @@ public sealed class ToolManager : IHostedService, IDisposable
         bool active = IsRunning(tool);
         return new(tool.Id,installed?.Version,available.GetValueOrDefault(tool.Id),
             active?"running":installed is null?"notInstalled":"stopped",
-            active && running[tool.Id].Actions, tool.Web && active?"http://127.0.0.1:5092/":null);
+            active && running[tool.Id].Actions, tool.Web && active?"http://127.0.0.1:5092/":null, !string.IsNullOrEmpty(actionKey));
     }
     public async Task<ToolStatus[]> ListAsync(CancellationToken ct)
     {

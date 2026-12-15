@@ -172,7 +172,11 @@ $acl = [Security.AccessControl.FileSecurity]::new()
 $acl.SetOwner($sid)
 $acl.SetAccessRuleProtection($true,$false)
 $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($sid,[Security.AccessControl.FileSystemRights]::FullControl,[Security.AccessControl.AccessControlType]::Allow))
-Set-Acl -LiteralPath $path -AclObject $acl
+if ($PSVersionTable.PSEdition -eq 'Core') {
+    [IO.FileSystemAclExtensions]::SetAccessControl([IO.FileInfo]::new($path),$acl)
+} else {
+    [IO.File]::SetAccessControl($path,$acl)
+}
 $lines = [string[]]@(
     '# PRIVATE: do not share, commit, or include in logs. Give applications only the keys they need.',
     "BaseAddress=http://127.0.0.1:$($config.port)",

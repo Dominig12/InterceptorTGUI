@@ -69,6 +69,20 @@ try {
     if ($null -eq $health -or $health.mode -ne 'live') { throw 'Managed host did not become ready.' }
     $settings = Invoke-RestMethod "$base/api/v1/admin/settings" -Headers @{Authorization="Bearer $admin"} -TimeoutSec 5
     if ($settings.active.cacheEnabled -or $settings.restartRequired) { throw 'Unexpected active configuration.' }
+    if (!$settings.profileAvailable -or $settings.active.actionsEnabled) { throw 'Unexpected profile capabilities.' }
+    $metadata = $settings | ConvertTo-Json -Depth 20
+    foreach ($secret in @($read,$admin,$write)) {
+        if ($metadata.Contains($secret)) { throw 'Profile metadata exposed a credential.' }
+    }
+    # No test may replace an existing client profile or publish test credentials.
+    foreach ($scenario in @(@{key=$read;status=401},@{key=$write;status=401},@{key=$admin;status=400})) {
+        $status = 0
+        try {
+            Invoke-RestMethod "$base/api/v1/admin/profile?actions=true&replace=false" -Method Post -Headers @{Authorization="Bearer $($scenario.key)"} -TimeoutSec 5 | Out-Null
+        } catch { $status = [int]$_.Exception.Response.StatusCode }
+        if ($status -ne $scenario.status) { throw 'Unexpected profile export authorization result.' }
+    }
+    Write-Host 'PASS profile metadata, key separation and unavailable action key rejection'
     $child.StandardInput.WriteLine('stop')
     $child.StandardInput.Flush()
     $child.StandardInput.Close()
