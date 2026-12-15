@@ -10,6 +10,7 @@
 <script defer src="/dashboard/datasets.js"></script>
 <script defer src="/dashboard/app.js"></script>
 <script defer src="/dashboard/settings.js"></script>
+<script defer src="/dashboard/services.js"></script>
 </head>
 <body>
 <header class="header">
@@ -29,6 +30,7 @@
   <button data-view="catalog" aria-pressed="false">Catalog</button>
   <button data-view="sources" aria-pressed="false">Source health</button>
   <button data-view="diagnostics" aria-pressed="false">Diagnostics</button>
+  <button data-view="services" aria-pressed="false">Services</button>
   <button data-view="settings" aria-pressed="false">Settings</button>
 </nav>
 <main>
@@ -85,6 +87,16 @@
       <article class="catalog-item"><h2>Currently running</h2><pre id="settings-active" class="settings-active"></pre><p class="muted">Use Restart service in the Windows tray after saving. Running state is not changed until restart.</p></article>
     </div>
     <div class="toolbar"><button id="settings-save" class="primary">Save for next restart</button></div>
+  </div>
+</section>
+<section id="services" class="panel" hidden>
+  <div class="detail-head"><div><h2>Service manager</h2><p class="muted">Install trusted BM tools from GitHub Releases. Start or stop each local application independently.</p></div></div>
+  <div class="toolbar"><label for="services-key">Admin key</label><input id="services-key" type="password" autocomplete="off" placeholder="Separate admin key"><button id="services-load">Unlock / reload</button><button id="services-lock">Lock</button></div>
+  <p id="services-message" class="muted" role="status">Enter the admin key. Windows managed installations only.</p>
+  <div id="services-editor" hidden>
+    <div class="toolbar"><button id="services-check-all">Check all</button><button id="services-update-all">Install / update all stopped services</button></div>
+    <div id="services-list" class="catalog-list"></div>
+    <p class="muted">Starting an application never initiates game operations. Action access requires explicit permission and existing host authorization. Updates preserve managed data; running services must be stopped before updating.</p>
   </div>
 </section>
 </main>

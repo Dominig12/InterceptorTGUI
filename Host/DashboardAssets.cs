@@ -13,6 +13,7 @@ public static class DashboardAssets
         Map("/dashboard/dataset-model.js", "dataset-model.js", "text/javascript; charset=utf-8");
         Map("/dashboard/datasets.js", "datasets.js", "text/javascript; charset=utf-8");
         Map("/dashboard/settings.js", "settings.js", "text/javascript; charset=utf-8");
+        Map("/dashboard/services.js", "services.js", "text/javascript; charset=utf-8");
 
         void Map(string route, string file, string contentType)
         {

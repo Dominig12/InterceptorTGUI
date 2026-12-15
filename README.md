@@ -281,3 +281,11 @@ Telescience (Telesci) is available as research/telescience. Explicitly enabled i
 ## Games integration
 
 The games module registers ArcadeTetris, NtosTetris and ProblemComputer. Authorize these explicitly at setup if your server permits this integration. See [games integration](docs/GAMES.md). Tetris board observation is a sampled visible Canvas view; it is not the engine state. Problem Computer exports displayed task fields, not hidden solutions. No automated solver or score submission API is provided.
+
+## BM-Tools service manager
+
+On a Windows managed installation, open **Services** in the local dashboard and unlock it using the separate admin key. Install, check for updates, start and stop GPS Tracker, ArcadeScienceBM and AutoChemMaster. The manager only uses the fixed Dominig12 release repositories; downloads must have SHA-256 metadata, contain the expected executable and declare managed launch contract v1. AutoChemMaster currently uses its prerelease channel. Existing packages without the contract marker cannot be installed by this manager.
+
+Applications are isolated in versioned directories under app/data/services, with a separate per-tool data directory. Switching the current package occurs only after verification and extraction. Earlier versions remain on disk for recovery. No updates run in the background. Stop a running service before updating it. The manager passes the loopback endpoint and read key to each child process; action access is off by default and requires an explicit start option plus enabled host actions. Admin and ingest keys are not passed. The managed processes are not sandboxed from the current Windows user.
+
+The manager never changes interface authorization or starts game operations. Existing application-level permission and validation remain in force. Stopping requests graceful close first; after ten seconds it terminates the tracked process tree if necessary. Standalone instances are not taken over. Host shutdown attempts to stop managed services. AutoChemMaster's UI is available at http://127.0.0.1:5092/ while running. The chemistry catalog/source setup and GPS map setup remain application-specific.

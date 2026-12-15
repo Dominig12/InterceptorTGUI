@@ -147,6 +147,15 @@ else
 }
 if(replay is null&&managedMode&&options.GetValue("LauncherStdin",false))
     builder.Services.AddHostedService<LauncherLifetime>();
+ToolManager? toolManager = null;
+if (OperatingSystem.IsWindows() && replay is null && managedMode)
+{
+    var settingsPath = options["ManagedSettingsPath"] ?? Path.Combine(builder.Environment.ContentRootPath, "data", "settings.json");
+    toolManager = new ToolManager(Path.Combine(Path.GetDirectoryName(settingsPath)!, "services"),
+        $"http://127.0.0.1:{port}", readKey!, capturePolicy.ActionsEnabled ? actionKey : null);
+    builder.Services.AddSingleton(toolManager);
+    builder.Services.AddHostedService<ToolManager>(sp => sp.GetRequiredService<ToolManager>());
+}
 builder.Services.AddSignalR(o => { o.MaximumReceiveMessageSize = 16384; o.EnableDetailedErrors = false; });
 var app = builder.Build();
 if(replay is not null)
@@ -235,6 +244,23 @@ app.Use(async (context, next) =>
 });
 
 var api = app.MapGroup("/api/v1");
+if (toolManager is { } manager)
+{
+    api.MapGet("/admin/services", async (CancellationToken ct) =>
+    {
+        try { return Results.Ok(await manager.ListAsync(ct)); }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException or JsonException or UnauthorizedAccessException)
+        { return Results.Problem("Service state cannot be read."); }
+    });
+    api.MapPost("/admin/services/{id}/{operation}", async (string id, string operation, bool? actions, CancellationToken ct) =>
+    {
+        try { return Results.Ok(await manager.ExecuteAsync(id, operation, actions == true, ct)); }
+        catch (InvalidOperationException ex) { return Results.BadRequest(new {error=ex.Message}); }
+        catch (InvalidDataException ex) { return Results.BadRequest(new {error=ex.Message}); }
+        catch (Exception ex) when (ex is IOException or HttpRequestException or JsonException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        { return Results.Problem("Service operation failed. Check GitHub access, package integrity and local file permissions."); }
+    });
+}
 if (managedStore is not null && activeSettings is not null)
 {
     // These endpoints accept only the distinct admin key. No read/ingest/capture key is returned.
