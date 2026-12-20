@@ -28,3 +28,11 @@ This replaces the authorization list; include any additional authorized interfac
 The optional move_sequence action accepts a bounded sequence of native movement/rotation/drop inputs plus the confirmed fixed board, active cells and predicted landing. It validates the visible canvas and the whole plan before dispatching and checks the canvas between inputs. It rejects stale plans rather than applying them to a new piece. A partially dispatched sequence is unknown and must not be replayed. No score or game-engine state is modified. Use only in authorized environments. High-level timing and DreamSeeker compatibility require live verification.
 
 Guarded move sequences may complete after a newer capture revision within the same active window epoch. The adapter verifies visible score/line counters, exact fixed board, current shape and predicted landing before dispatch. Ordinary individual actions still require the exact capture revision. A different turn, hidden/closed window or partial dispatch stops the sequence.
+
+
+
+## Multiple game windows / ArcadeScienceBM
+
+The normalized game datasets contain one record per captured active stream. Do not select by interface name or TGUI window key alone, since a slot may be reused across sessions. Match a dataset to an action target using the full `identity` (sourceId, sessionId, streamId) and `generation`. The action-target endpoint lists current interactive listeners in stable order, including multiple ProblemComputer or Tetris windows. A readable window may temporarily lack a listener; it must not be used for writes. A reset changes the generation; closing a window invalidates its listener. Never fall back to another window when the selected stream disappears.
+
+Run ArcadeScienceBM from the managed Services dashboard for automatic local connection provisioning. Install/update it there, enable action access only when authorized, start it, then choose the desired window on its Wires or Tetris tab. Read-only mode still supports window discovery. The application preserves the selected stream across unrelated changes and requires a new selection after closure/reset. Existing API/SDK contracts are unchanged.

@@ -376,6 +376,37 @@ Check(timeoutActions.Submit(timeoutCommand).State=="queued"&&timeoutActions.Poll
 timeoutClock.Advance(TimeSpan.FromSeconds(11));
 Check(timeoutActions.Get(timeoutCommand.Id)?.State=="unknown"&&timeoutActions.Poll(actionPoll) is null,
     "ambiguous delivery never retried");
+
+// Multiple ProblemComputer streams may reuse a TGUI window slot. The broker
+// must advertise each listener independently and route by full identity/epoch.
+var multiState=new StateStore(new TguiProtocol(),["ProblemComputer"]);
+var pcA=new StreamIdentity("capture-test","instance-pc-a","shared-stream");
+var pcB=new StreamIdentity("capture-test","instance-pc-b","shared-stream");
+var pcPayload=JsonSerializer.SerializeToElement(new{
+    config=new{@interface="ProblemComputer",status=2,window=new{key="shared-slot"}},
+    data=new{screen="game",currentGame="wires"}
+});
+foreach(var pc in new[]{pcB,pcA})
+    Check(multiState.Apply(new(pc.SourceId,pc.SessionId,pc.StreamId,1,"reset",pcPayload)).Outcome=="accepted","problem window captured");
+var multiBroker=new ActionBroker(multiState,true,"capture-test","instance-",["ProblemComputer"]);
+var pcPollA=new ActionPoll(pcA.SessionId,pcA.StreamId,1,"ProblemComputer","shared-slot");
+var pcPollB=pcPollA with{SessionId=pcB.SessionId};
+multiBroker.Poll(pcPollB);
+multiBroker.Poll(pcPollA);
+Check(multiBroker.Targets().Select(t=>t.Identity).SequenceEqual(new[]{pcA,pcB}),"both same-slot windows discovered in stable order");
+var pcCommand=new ActionRequest(Guid.NewGuid(),pcB,1,"reset_connections",JsonSerializer.SerializeToElement(new{}));
+Check(multiBroker.Submit(pcCommand).State=="queued","selected problem command queued");
+Check(multiBroker.Poll(pcPollA) is null,"neighbor window cannot consume selected action");
+Check(multiBroker.Poll(pcPollB)?.Id==pcCommand.Id,"selected window receives its action");
+Check(multiBroker.Report(new(pcB.SessionId,pcB.StreamId,pcCommand.Id,"dispatched")),"selected window reports action");
+multiState.Apply(new(pcB.SourceId,pcB.SessionId,pcB.StreamId,2,"reset",pcPayload));
+Check(multiBroker.Targets().Single().Identity==pcA,"old generation listener not advertised");
+Check(multiBroker.Submit(pcCommand with{Id=Guid.NewGuid()}).State=="rejected","old generation cannot receive new action");
+multiBroker.Poll(pcPollB with{Sequence=2});
+Check(multiBroker.Targets().Single(t=>t.Identity==pcB).Generation==2,"reopened window has new generation");
+multiState.Apply(new(pcA.SourceId,pcA.SessionId,pcA.StreamId,2,"close",JsonSerializer.SerializeToElement(new{})));
+Check(multiBroker.Targets().Single().Identity==pcB,"closing an unrelated window preserves selected target");
+
 Console.WriteLine("All contract checks passed.");
 
 sealed class CaptureTestClock : TimeProvider
@@ -395,3 +426,4 @@ sealed class ExampleModule : IInterceptorModule
             d=>new ExampleReading(DatasetJson.Text(d,"label")))
     ];
 }
+

@@ -71,10 +71,17 @@ public sealed class ActionBroker(StateStore store,bool enabled,string captureSou
         {
             if(!enabled)return [];
             Sweep(clock.GetUtcNow());
-            return listeners.Select(p=>(snapshot:Snapshot(p.Key),listener:p.Value))
-                .Where(x=>Eligible(x.snapshot)&&x.snapshot!.Generation==x.listener.Generation)
-                .Select(x=>new ActionTarget(x.snapshot!.Identity,x.snapshot.Generation,x.snapshot.InterfaceName,
-                    x.snapshot.WindowKey,ActionCatalog.List().Where(d=>d.InterfaceName==x.snapshot.InterfaceName).Select(d=>d.Name).ToArray()))
+            // Enumerate a single coherent state snapshot; TGUI window keys can be
+            // reused across sessions and are not unique action addresses.
+            return store.List()
+                .Where(s=>Eligible(s)&&listeners.TryGetValue(s.Identity,out var listener)&&s.Generation==listener.Generation)
+                .Select(s=>new ActionTarget(s.Identity,s.Generation,s.InterfaceName,
+                    s.WindowKey,ActionCatalog.List().Where(d=>d.InterfaceName==s.InterfaceName).Select(d=>d.Name).ToArray()))
+                .OrderBy(t=>t.InterfaceName,StringComparer.Ordinal)
+                .ThenBy(t=>t.WindowKey,StringComparer.Ordinal)
+                .ThenBy(t=>t.Identity.SourceId,StringComparer.Ordinal)
+                .ThenBy(t=>t.Identity.SessionId,StringComparer.Ordinal)
+                .ThenBy(t=>t.Identity.StreamId,StringComparer.Ordinal)
                 .ToArray();
         }
     }
@@ -152,3 +159,4 @@ public sealed class ActionBroker(StateStore store,bool enabled,string captureSou
         }
     }
 }
+
