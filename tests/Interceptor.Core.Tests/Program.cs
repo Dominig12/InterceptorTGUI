@@ -1,3 +1,5 @@
+using Interceptor.Host;
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Interceptor.Core;
@@ -407,6 +409,61 @@ Check(multiBroker.Targets().Single(t=>t.Identity==pcB).Generation==2,"reopened w
 multiState.Apply(new(pcA.SourceId,pcA.SessionId,pcA.StreamId,2,"close",JsonSerializer.SerializeToElement(new{})));
 Check(multiBroker.Targets().Single().Identity==pcB,"closing an unrelated window preserves selected target");
 
+// Release discovery must work even when api.github.com is rate-limited.
+const string gpsRepo="GpsTrackerUltimateV1";
+const string gpsZip="GpsTrackerUltimateV1-win-x64.zip";
+const string latestTag="v1.0.22";
+var releaseFixture=JsonSerializer.SerializeToElement(new[]{
+    new { tag_name="v1.0.23", draft=false, prerelease=true, assets=new[]{new {name=gpsZip},new{name=gpsZip+".sha256"}} },
+    new { tag_name="v9.0.0", draft=true, prerelease=false, assets=new[]{new {name=gpsZip},new{name=gpsZip+".sha256"}} },
+    new { tag_name="v2.0.0", draft=false, prerelease=false, assets=new[]{new {name="unrelated.zip"},new{name="unrelated.zip.sha256"}} },
+    new { tag_name="v1.0.24", draft=false, prerelease=false, assets=new[]{new {name=gpsZip}} },
+    new { tag_name=latestTag, draft=false, prerelease=false, assets=new[]{new {name=gpsZip},new{name=gpsZip+".sha256"}} }
+});
+var selectedGpsRelease=ToolReleaseResolver.Select(gpsRepo,false,releaseFixture);
+Check(selectedGpsRelease?.Tag==latestTag&&selectedGpsRelease.Sidecar,"GPS stable release selected, draft/preview/wrong asset/no checksum skipped");
+Check(ToolReleaseResolver.Select(gpsRepo,true,releaseFixture)?.Tag=="v1.0.23","preview channel still supported");
+var apiCalls=0;
+using var workingApi=new HttpClient(new ReleaseFixtureHandler(req=>{
+    apiCalls++;
+    Check(req.RequestUri!.Host=="api.github.com"&&req.RequestUri.AbsolutePath=="/repos/Dominig12/GpsTrackerUltimateV1/releases","fixed release repository");
+    return new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent(releaseFixture.GetRawText())};
+}));
+using var forbiddenFallback=new HttpClient(new ReleaseFixtureHandler(_=>throw new Exception("Fallback must not run on API success")));
+Check((await new ToolReleaseResolver(workingApi,forbiddenFallback).FindAsync(gpsRepo,false,CancellationToken.None)).Tag==latestTag&&apiCalls==1,
+    "working API resolves GPS without fallback");
+
+using var limitedApi=new HttpClient(new ReleaseFixtureHandler(_=>new(HttpStatusCode.TooManyRequests)));
+var fallbackPaths=new List<string>();
+const string gpsTagPath="/Dominig12/GpsTrackerUltimateV1/releases/tag/v1.0.22";
+const string gpsAssetPath="/Dominig12/GpsTrackerUltimateV1/releases/download/v1.0.22/GpsTrackerUltimateV1-win-x64.zip";
+bool missingChecksum=false;
+using var fallback=new HttpClient(new ReleaseFixtureHandler(req=>{
+    var path=req.RequestUri!.AbsolutePath;
+    fallbackPaths.Add(path);
+    if(path.EndsWith("/releases/latest",StringComparison.Ordinal))
+        return ReleaseFixtureHandler.Redirect(gpsTagPath);
+    if(path==gpsAssetPath||path==gpsAssetPath+".sha256")
+        return missingChecksum&&path.EndsWith(".sha256",StringComparison.Ordinal)
+            ?new(HttpStatusCode.NotFound)
+            :ReleaseFixtureHandler.Redirect("https://release-assets.githubusercontent.com/fixture");
+    throw new Exception("Unexpected fallback path");
+}));
+var resolver=new ToolReleaseResolver(limitedApi,fallback);
+var fallbackRelease=await resolver.FindAsync(gpsRepo,false,CancellationToken.None);
+Check(fallbackRelease.Tag==latestTag&&fallbackRelease.Sidecar&&fallbackRelease.Digest is null&&
+    fallbackPaths.SequenceEqual(new[]{"/Dominig12/GpsTrackerUltimateV1/releases/latest",gpsAssetPath,gpsAssetPath+".sha256"}),
+    "rate-limited API falls back to stable tag with both verified asset names");
+missingChecksum=true;
+try { await resolver.FindAsync(gpsRepo,false,CancellationToken.None); throw new Exception("missing checksum accepted"); }
+catch(InvalidOperationException ex) { Check(ex.Message.Contains("HTTP 429")&&ex.Message.Contains("SHA-256"),"missing checksum preserves useful failure reason"); }
+using var externalRedirect=new HttpClient(new ReleaseFixtureHandler(_=>ReleaseFixtureHandler.Redirect("https://example.com"+gpsTagPath)));
+try { await new ToolReleaseResolver(limitedApi,externalRedirect).FindAsync(gpsRepo,false,CancellationToken.None); throw new Exception("external redirect accepted"); }
+catch(InvalidOperationException) {}
+using var wrongRepoRedirect=new HttpClient(new ReleaseFixtureHandler(_=>ReleaseFixtureHandler.Redirect("/Dominig12/Other/releases/tag/v1.0.22")));
+try { await new ToolReleaseResolver(limitedApi,wrongRepoRedirect).FindAsync(gpsRepo,false,CancellationToken.None); throw new Exception("wrong repository accepted"); }
+catch(InvalidOperationException) {}
+Console.WriteLine("Tool release discovery checks passed.");
 Console.WriteLine("All contract checks passed.");
 
 sealed class CaptureTestClock : TimeProvider
@@ -427,3 +484,19 @@ sealed class ExampleModule : IInterceptorModule
     ];
 }
 
+
+
+sealed class ReleaseFixtureHandler(Func<HttpRequestMessage,HttpResponseMessage> respond):HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult(respond(request));
+    }
+    public static HttpResponseMessage Redirect(string target)
+    {
+        var response=new HttpResponseMessage(HttpStatusCode.Redirect);
+        response.Headers.Location=new Uri(target,UriKind.RelativeOrAbsolute);
+        return response;
+    }
+}

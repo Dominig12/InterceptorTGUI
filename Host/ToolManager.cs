@@ -12,7 +12,6 @@ public sealed class ToolManager : IHostedService, IDisposable
 {
     private sealed record Tool(string Id, string Exe, bool Preview, bool Web);
     private sealed record Package(string Version, string Directory);
-    private sealed record Release(Version Version, string Tag, string Url, string? Digest, bool Sidecar);
     public sealed record ToolStatus(string Id, string? InstalledVersion, string? AvailableVersion,
         string State, bool ActionAccess, string? WebUrl, bool ActionsEnabled);
     private static readonly Tool[] Catalog =
@@ -24,6 +23,11 @@ public sealed class ToolManager : IHostedService, IDisposable
     private readonly string root, endpoint, readKey;
     private readonly string? actionKey;
     private readonly HttpClient http = new() { Timeout = TimeSpan.FromMinutes(10) };
+    // github.com/latest is a tag redirect; never follow redirects from the
+    // metadata fallback or asset existence probes.
+    private readonly HttpClient redirectHttp = new(new HttpClientHandler { AllowAutoRedirect = false })
+        { Timeout = TimeSpan.FromSeconds(10) };
+    private readonly ToolReleaseResolver releases;
     private readonly SemaphoreSlim gate = new(1,1);
     private readonly Dictionary<string,(Process Process,bool Actions,bool Web)> running = new(StringComparer.Ordinal);
     private readonly Dictionary<string,string> available = new(StringComparer.Ordinal);
@@ -37,7 +41,8 @@ public sealed class ToolManager : IHostedService, IDisposable
         this.readKey = readKey;
         this.actionKey = actionKey;
         http.DefaultRequestHeaders.UserAgent.ParseAdd("InterceptorTGUI-ServiceManager/1.0");
-        http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+        redirectHttp.DefaultRequestHeaders.UserAgent.ParseAdd("InterceptorTGUI-ServiceManager/1.0");
+        releases = new ToolReleaseResolver(http, redirectHttp);
     }
     private Tool Find(string id) => Catalog.SingleOrDefault(x => x.Id == id)
         ?? throw new InvalidOperationException("Unknown service.");
@@ -105,33 +110,9 @@ public sealed class ToolManager : IHostedService, IDisposable
         }
         finally { gate.Release(); }
     }
-    private async Task<Release> LatestAsync(Tool tool,CancellationToken ct)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Get,
-            $"https://api.github.com/repos/Dominig12/{tool.Id}/releases?per_page=100");
-        using var response = await http.SendAsync(request,ct);
-        response.EnsureSuccessStatusCode();
-        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
-        Release? best = null;
-        var name = tool.Id+"-win-x64.zip";
-        foreach (var r in doc.RootElement.EnumerateArray())
-        {
-            var tag = r.GetProperty("tag_name").GetString() ?? "";
-            if (r.GetProperty("draft").GetBoolean() ||
-                (r.GetProperty("prerelease").GetBoolean()&&!tool.Preview) ||
-                !Regex.IsMatch(tag,@"^v\d+\.\d+\.\d+$") ||
-                !Version.TryParse(tag[1..],out var version)) continue;
-            var assets = r.GetProperty("assets").EnumerateArray().ToArray();
-            var matches = assets.Where(x=>x.GetProperty("name").GetString()==name).ToArray();
-            if (matches.Length!=1) continue;
-            string? digest = matches[0].TryGetProperty("digest",out var d) && d.ValueKind==JsonValueKind.String ? d.GetString() : null;
-            bool sidecar = assets.Any(x=>x.GetProperty("name").GetString()==name+".sha256");
-            if (!sidecar && (digest is null || !Regex.IsMatch(digest,@"^sha256:[a-fA-F0-9]{64}$"))) continue;
-            if (best is null || version>best.Version)
-                best=new(version,tag,$"https://github.com/Dominig12/{tool.Id}/releases/download/{tag}/{name}",digest,sidecar);
-        }
-        return best??throw new InvalidOperationException("No compatible checksummed GitHub release.");
-    }
+    private Task<ToolRelease> LatestAsync(Tool tool,CancellationToken ct)
+        => releases.FindAsync(tool.Id,tool.Preview,ct);
+
     private async Task DownloadAsync(string url,string path,long limit,CancellationToken ct)
     {
         using var response=await http.GetAsync(url,HttpCompletionOption.ResponseHeadersRead,ct);
@@ -293,6 +274,7 @@ public sealed class ToolManager : IHostedService, IDisposable
     public void Dispose()
     {
         foreach(var value in running.Values)value.Process.Dispose();
-        http.Dispose(); gate.Dispose();
+        http.Dispose(); redirectHttp.Dispose(); gate.Dispose();
     }
 }
+

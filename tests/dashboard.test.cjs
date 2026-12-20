@@ -50,3 +50,52 @@ test('new interface selection requires only the exact additional authorization',
   assert.deepEqual(newlyAuthorized(['Gps','ProblemComputer','ArcadeTetris','ProblemComputer'],['Gps']),['ArcadeTetris','ProblemComputer']);
   assert.deepEqual(newlyAuthorized(['Gps'],['Gps','PowerMonitor']),[]);
 });
+
+
+test('services discover missing versions on unlock only, expose errors and permit retry',async()=>{
+  const vm=require('node:vm'),fs=require('node:fs'),path=require('node:path');
+  class Element{
+    constructor(){this.children=[];this.handlers={};this.dataset={};this.value='';this.hidden=false;this.textContent='';}
+    addEventListener(name,fn){this.handlers[name]=fn;}
+    replaceChildren(...items){this.children=items;}
+    append(...items){this.children.push(...items);}
+    click(){return this.handlers.click?.();}
+  }
+  const elements=new Map(),get=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};
+  const calls=[];
+  const services=[
+    {id:'GpsTrackerUltimateV1',state:'notInstalled',availableVersion:null},
+    {id:'ArcadeScienceBM',state:'notInstalled',availableVersion:'1.0.7'}
+  ];
+  let failGps=true,poll;
+  const response=(data,status=200)=>({ok:status===200,status,json:async()=>structuredClone(data)});
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../Host/Dashboard/services.js'),'utf8'),{
+    document:{getElementById:get,createElement:()=>new Element(),createTextNode:s=>s},
+    window:{addEventListener(){}},
+    setInterval:fn=>{poll=fn;},
+    confirm:()=>{throw new Error('Unlock must not prompt for, or initiate, an install');},
+    fetch:async(url,opts)=>{
+      calls.push([url,opts.method]);
+      assert.equal(opts.headers.Authorization,'Bearer fixture');
+      if(url==='/api/v1/admin/services')return response(services);
+      const item=services.find(s=>url===('/api/v1/admin/services/'+s.id+'/check'));
+      assert.ok(item,'unexpected operation: '+url);
+      if(item.id==='GpsTrackerUltimateV1'&&failGps)
+        return response({error:'GitHub API ограничил запросы'},400);
+      item.availableVersion=item.id==='GpsTrackerUltimateV1'?'1.0.22':'1.0.7';
+      return response(item);
+    }
+  });
+  get('services-key').value='fixture';
+  get('services-load').click();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(calls.map(x=>x[0]),['/api/v1/admin/services','/api/v1/admin/services/GpsTrackerUltimateV1/check']);
+  assert.ok(get('services-list').children[0].children.some(c=>c.textContent.includes('GitHub API')));
+  poll();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(calls.filter(x=>x[0].endsWith('/check')).length,1);
+  failGps=false;
+  await get('services-check-all').click();
+  assert.ok(get('services-list').children[0].children.some(c=>c.textContent.includes('1.0.22')));
+  assert.equal(get('services-list').children[0].children.some(c=>c.textContent.includes('GitHub API')),false);
+});
